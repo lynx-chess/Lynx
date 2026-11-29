@@ -447,6 +447,9 @@ public unsafe partial class Position
         // Endgame scaling with pawn count, formula yoinked from Sirius
         eval = (int)(eval * ((80 + (totalPawnsCount * 7)) / 128.0));
 
+        // Material caling
+        eval = eval * (1135 + (14 * (gamePhase - 12))) / 1024;
+
         // 50 moves rule distance scaling
         eval = ScaleEvalWith50MovesDrawDistance(eval, movesWithoutCaptureOrPawnMove);
 
