@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 
@@ -11,16 +10,14 @@ namespace Lynx.Model;
 /// Attacks aren't refreshed, so some escapes are incorrectly flagged if the target square remains on the slider path
 /// </summary>
 [StructLayout(LayoutKind.Sequential)]
-internal readonly struct LesserAttackers
+internal unsafe readonly struct LesserAttackers
 {
     private readonly Bitboard _byPawns;
     private readonly Bitboard _byPawnsAndMinors;
     private readonly Bitboard _byPawnsMinorsAndRooks;
 
-    public LesserAttackers(ReadOnlySpan<Bitboard> oppositeSideAttacksByPiece)
+    public LesserAttackers(Bitboard* oppositeSideAttacksByPiece)
     {
-        Debug.Assert(oppositeSideAttacksByPiece.Length == (int)Piece.K + 1);
-
         _byPawns = oppositeSideAttacksByPiece[(int)Piece.P];
         _byPawnsAndMinors = _byPawns | oppositeSideAttacksByPiece[(int)Piece.N] | oppositeSideAttacksByPiece[(int)Piece.B];
         _byPawnsMinorsAndRooks = _byPawnsAndMinors | oppositeSideAttacksByPiece[(int)Piece.R];

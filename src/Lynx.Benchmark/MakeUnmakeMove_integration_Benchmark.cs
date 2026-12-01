@@ -150,7 +150,7 @@ using System.Runtime.CompilerServices;
 namespace Lynx.Benchmark;
 public class MakeUnmakeMove_integration_Benchmark : BaseBenchmark
 {
-    public static IEnumerable<(string, int)> Data =>
+    public static IEnumerable<(string Fen, int Depth)> Data =>
     [
         (Constants.InitialPositionFEN, 4),
         (Constants.TrickyTestPositionFEN, 4),
@@ -309,15 +309,16 @@ public class MakeUnmakeMove_integration_Benchmark : BaseBenchmark
 
         public byte Castle { get; private set; }
 
-        public MakeMovePosition(string fen) : this(FENParser.ParseFEN(fen))
+        public MakeMovePosition(string fen)
         {
-        }
+            var pieceBitboards = new Bitboard[Position.PieceBitboardsLength];
+            var occupancyBitboards = new Bitboard[Position.OccupancyBitboardsLength];
+            var board = new int[Position.BoardLength];
+            var parsedFEN = FENParser.ParseFEN(fen, pieceBitboards, occupancyBitboards, board);
 
-        public MakeMovePosition(ParseFENResult parsedFEN)
-        {
-            PieceBitboards = parsedFEN.PieceBitboards;
-            OccupancyBitboards = parsedFEN.OccupancyBitboards;
-            Board = parsedFEN.Board;
+            PieceBitboards = pieceBitboards;
+            OccupancyBitboards = occupancyBitboards;
+            Board = board;
             Side = parsedFEN.Side;
             Castle = parsedFEN.Castle;
             EnPassant = parsedFEN.EnPassant;
@@ -1619,22 +1620,20 @@ public class MakeUnmakeMove_integration_Benchmark : BaseBenchmark
         }
     }
 
-    public static class MakeMoveAttacks
+    public static unsafe class MakeMoveAttacks
     {
-        private static readonly Bitboard[] _bishopOccupancyMasks;
-        private static readonly Bitboard[] _rookOccupancyMasks;
+        /// <summary>
+        /// [0..63] bishop, [64..127] rook
+        /// </summary>
+        private static readonly PinnedArray<Attacks.MagicEntry> _magicEntries;
+        private static readonly Attacks.MagicEntry* _bishopMagicEntries;
+        private static readonly Attacks.MagicEntry* _rookMagicEntries;
 
         /// <summary>
-        /// [64 (Squares), 512 (Occupancies)]
-        /// Use <see cref="BishopAttacks(int, Bitboard)"/>
+        /// Packed bishop and rook attacks, see <see cref="AttackGenerator.InitializeBishopAndRookMagicAttacks"/>
+        /// Use <see cref="BishopAttacks(int, Bitboard)"/> and <see cref="RookAttacks(int, Bitboard)"/>
         /// </summary>
-        private static readonly Bitboard[][] _bishopAttacks;
-
-        /// <summary>
-        /// [64 (Squares), 4096 (Occupancies)]
-        /// Use <see cref="RookAttacks(int, Bitboard)"/>
-        /// </summary>
-        private static readonly Bitboard[][] _rookAttacks;
+        private static readonly PinnedArray<Bitboard> _magicAttacks;
 
         /// <summary>
         /// [2 (B|W), 64 (Squares)]
@@ -1649,8 +1648,9 @@ public class MakeUnmakeMove_integration_Benchmark : BaseBenchmark
             PawnAttacks = AttackGenerator.InitializePawnAttacks();
             KnightAttacks = AttackGenerator.InitializeKnightAttacks();
 
-            (_bishopOccupancyMasks, _bishopAttacks) = AttackGenerator.InitializeBishopMagicAttacks();
-            (_rookOccupancyMasks, _rookAttacks) = AttackGenerator.InitializeRookMagicAttacks();
+            (_magicAttacks, _magicEntries) = AttackGenerator.InitializeBishopAndRookMagicAttacks();
+            _bishopMagicEntries = _magicEntries.Pointer;
+            _rookMagicEntries = _bishopMagicEntries + 64;
         }
 
         /// <summary>
@@ -1660,11 +1660,9 @@ public class MakeUnmakeMove_integration_Benchmark : BaseBenchmark
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public static Bitboard BishopAttacks(int squareIndex, Bitboard occupancy)
         {
-            var occ = occupancy & _bishopOccupancyMasks[squareIndex];
-            occ *= Constants.BishopMagicNumbers[squareIndex];
-            occ >>= (64 - Constants.BishopRelevantOccupancyBits[squareIndex]);
+            var entry = _bishopMagicEntries + squareIndex;
 
-            return _bishopAttacks[squareIndex][occ];
+            return entry->Attacks[((occupancy & entry->Mask) * entry->Magic) >> entry->Shift];
         }
 
         /// <summary>
@@ -1674,11 +1672,9 @@ public class MakeUnmakeMove_integration_Benchmark : BaseBenchmark
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public static Bitboard RookAttacks(int squareIndex, Bitboard occupancy)
         {
-            var occ = occupancy & _rookOccupancyMasks[squareIndex];
-            occ *= Constants.RookMagicNumbers[squareIndex];
-            occ >>= (64 - Constants.RookRelevantOccupancyBits[squareIndex]);
+            var entry = _rookMagicEntries + squareIndex;
 
-            return _rookAttacks[squareIndex][occ];
+            return entry->Attacks[((occupancy & entry->Mask) * entry->Magic) >> entry->Shift];
         }
 
         /// <summary>
