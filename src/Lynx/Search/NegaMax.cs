@@ -362,7 +362,9 @@ public sealed partial class Engine
 
         var ttBestMove = ttEntry.BestMove;
 
-        var oppositeSideAttacks = evaluationContext.AttacksBySide[Utils.OppositeSide((int)position.Side)];
+        var oppositeSide = Utils.OppositeSide((int)position.Side);
+        var oppositeSideAttacks = evaluationContext.AttacksBySide[oppositeSide];
+        var oppositeSideAttacksByPiece = evaluationContext.Attacks + Utils.PieceOffset(oppositeSide);
 
         var nodeType = NodeType.Alpha;
         int bestScore = EvaluationConstants.MinEval;
@@ -376,7 +378,7 @@ public sealed partial class Engine
         Move* moves = stackalloc Move[Constants.MaxNumberOfPseudolegalMovesInAPosition];
         int* moveScores = stackalloc int[Constants.MaxNumberOfPseudolegalMovesInAPosition];
 
-        var movePicker = new MovePicker(position, ttBestMove, oppositeSideAttacks, ply, moves, moveScores, Constants.MaxNumberOfPseudolegalMovesInAPosition, isInCheck: isInCheck, capturesOnly: false);
+        var movePicker = new MovePicker(position, ttBestMove, oppositeSideAttacks, oppositeSideAttacksByPiece, ply, moves, moveScores, Constants.MaxNumberOfPseudolegalMovesInAPosition, isInCheck: isInCheck, capturesOnly: false);
 
         while (movePicker.TryGetNext(this, position, out var move, out var moveScore))
         {
