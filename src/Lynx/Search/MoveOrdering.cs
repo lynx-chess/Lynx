@@ -73,10 +73,7 @@ public sealed partial class Engine
                 return QueenPromotionWithCaptureBaseValue + capturedPiece;
             }
 
-            return PromotionMoveScoreValue
-                + (SEE.HasPositiveScore(position, move)
-                    ? GoodCaptureMoveBaseScoreValue
-                    : BadCaptureMoveBaseScoreValue);
+            return PromotionMoveScoreValue + GoodCaptureMoveBaseScoreValue;
         }
 
         if (isCapture)
@@ -85,14 +82,11 @@ public sealed partial class Engine
             Debug.Assert(capturedPiece != (int)Piece.K && capturedPiece != (int)Piece.k,
                 $"{move.UCIString()} capturing king is generated in position {position.FEN(Game.HalfMovesWithoutCaptureOrPawnMove)}");
 
-            var baseCaptureScore = (isPromotion || move.IsEnPassant() || SEE.IsGoodCapture(position, move))
-                ? GoodCaptureMoveBaseScoreValue
-                : BadCaptureMoveBaseScoreValue;
-
-            return baseCaptureScore
+            return GoodCaptureMoveBaseScoreValue
                 + SearchTablesPinned.MostValuableVictimLeastValuableAttacker(piece, capturedPiece)
                 //+ EvaluationConstants.MVV_PieceValues[capturedPiece]
-                + CaptureHistoryEntry(piece, move.TargetSquare(), capturedPiece);
+                + CaptureHistoryEntry(piece, move.TargetSquare(), capturedPiece)
+                + (isPromotion ? PromotionMoveScoreValue : 0);
         }
 
         if (isPromotion)
@@ -110,7 +104,7 @@ public sealed partial class Engine
     {
         var score = BaseMoveScore + QuietHistoryEntry(move, oppositeSideAttacks);
 
-        if(ply >= 1)
+        if (ply >= 1)
         {
             var commonContHistIndex = ContinuationHistoryMoveIndex(move.Piece(), move.TargetSquare());
 
@@ -144,26 +138,20 @@ public sealed partial class Engine
                 return QueenPromotionWithCaptureBaseValue + capturedPiece;
             }
 
-            return PromotionMoveScoreValue
-                + (SEE.HasPositiveScore(position, move)
-                    ? GoodCaptureMoveBaseScoreValue
-                    : BadCaptureMoveBaseScoreValue);
+            return PromotionMoveScoreValue + GoodCaptureMoveBaseScoreValue;
         }
 
         if (isCapture)
         {
-            var baseCaptureScore = (isPromotion || move.IsEnPassant() || SEE.IsGoodCapture(position, move))
-                ? GoodCaptureMoveBaseScoreValue
-                : BadCaptureMoveBaseScoreValue;
-
             var piece = move.Piece();
             Debug.Assert(capturedPiece != (int)Piece.K && capturedPiece != (int)Piece.k,
                 $"{move.UCIString()} capturing king is generated in position {position.FEN(Game.HalfMovesWithoutCaptureOrPawnMove)}");
 
-            return baseCaptureScore
+            return GoodCaptureMoveBaseScoreValue
                 + SearchTablesPinned.MostValuableVictimLeastValuableAttacker(piece, capturedPiece)
                 //+ EvaluationConstants.MVV_PieceValues[capturedPiece]
-                + CaptureHistoryEntry(piece, move.TargetSquare(), capturedPiece);
+                + CaptureHistoryEntry(piece, move.TargetSquare(), capturedPiece)
+                + (isPromotion ? PromotionMoveScoreValue : 0);
         }
 
         if (isPromotion)
