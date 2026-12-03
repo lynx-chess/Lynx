@@ -1,9 +1,10 @@
 using Lynx.Model;
 using NUnit.Framework;
+using System.Runtime.Intrinsics;
 
 namespace Lynx.Test.MoveGeneration;
 
-public class MovePickerTest : BaseTest
+public unsafe class MovePickerTest : BaseTest
 {
     private static readonly string[] _inCheckFens =
     [
@@ -73,17 +74,16 @@ public class MovePickerTest : BaseTest
         var isInCheck = position.IsInCheck();
         var oppositeSideAttacks = GetOppositeSideAttacks(position);
 
-        Span<Move> movePool = stackalloc Move[Constants.MaxNumberOfPseudolegalMovesInAPosition];
-        var captures = MoveGenerator.GenerateAllCaptures(position, movePool, oppositeSideAttacks).ToArray();
+        var captures = GenerateAllCaptures(position, oppositeSideAttacks);
         var allMoves = GenerateAllMoves(position, oppositeSideAttacks);
 
-        Span<Move> moves = stackalloc Move[Constants.MaxNumberOfPseudolegalMovesInAPosition];
-        Span<int> moveScores = stackalloc int[Constants.MaxNumberOfPseudolegalMovesInAPosition];
+        Move* moves = stackalloc Move[Constants.MaxNumberOfPseudolegalMovesInAPosition];
+        int* moveScores = stackalloc int[Constants.MaxNumberOfPseudolegalMovesInAPosition];
 
-        var movePicker = new MovePicker(engine, position, ttMove: 0, oppositeSideAttacks, ply: 0, moves, moveScores, isInCheck: isInCheck, capturesOnly: !isInCheck);
+        var movePicker = new MovePicker(position, ttMove: 0, oppositeSideAttacks, ply: 0, moves, moveScores, Constants.MaxNumberOfPseudolegalMovesInAPosition, isInCheck: isInCheck, capturesOnly: !isInCheck);
 
         var returned = new List<Move>();
-        while (movePicker.TryGetNext(out var move, out _))
+        while (movePicker.TryGetNext(engine, position, out var move, out _))
         {
             returned.Add(move);
         }
@@ -118,8 +118,7 @@ public class MovePickerTest : BaseTest
         var position = engine.Game.CurrentPosition;
         var oppositeSideAttacks = GetOppositeSideAttacks(position);
 
-        Span<Move> movePool = stackalloc Move[Constants.MaxNumberOfPseudolegalMovesInAPosition];
-        var captures = MoveGenerator.GenerateAllCaptures(position, movePool, oppositeSideAttacks).ToArray();
+        var captures = GenerateAllCaptures(position, oppositeSideAttacks);
         var allMoves = GenerateAllMoves(position, oppositeSideAttacks);
 
         // No TT move, and every pseudo-legal move as TT move (including quiets, which must be ignored)
@@ -230,6 +229,92 @@ public class MovePickerTest : BaseTest
         }
     }
 
+    public enum IndexOfFirstMaxImplementation
+    {
+        Scalar,
+        Vector128,
+
+        /// <summary>
+        /// <see cref="MovePicker.IndexOfFirstMax"/>, which picks one of the others depending on the hardware
+        /// </summary>
+        HardwareDependent
+    }
+
+    private static readonly (int Min, int Max)[] _indexOfFirstMaxScoreRanges =
+    [
+        (0, 0),
+        (0, 3),
+        (-1_000, 1_000),
+        (int.MinValue, int.MaxValue),
+    ];
+
+    /// <summary>
+    /// Every <see cref="MovePicker.IndexOfFirstMax"/> implementation returns the first index of the highest score, like a scalar search with strict '>',
+    /// for every count and start, with many ties and with extreme values.
+    /// All of them run on any hardware (vectors are only slower when they aren't accelerated), so they're all tested in every environment.
+    /// Each implementation only gets the padding (<see cref="int.MinValue"/>) it needs after count, and the scores after it are <see cref="int.MaxValue"/>,
+    /// so reading past the padding would return a wrong index
+    /// </summary>
+    [Test]
+    public void IndexOfFirstMax_ReturnsTheSameIndexAsAScalarSearch(
+        [Values] IndexOfFirstMaxImplementation implementation,
+        [ValueSource(nameof(_indexOfFirstMaxScoreRanges))] (int Min, int Max) scoreRange)
+    {
+        var (minScore, maxScore) = scoreRange;
+
+        var paddingLength = implementation switch
+        {
+            IndexOfFirstMaxImplementation.Scalar => 0,
+            IndexOfFirstMaxImplementation.Vector128 => Vector128<int>.Count - 1,
+            IndexOfFirstMaxImplementation.HardwareDependent => Vector128<int>.Count - 1,   // The most any implementation needs
+            _ => throw new ArgumentOutOfRangeException(nameof(implementation), implementation, null)
+        };
+
+        var random = new Random(42);
+
+        for (int count = 1; count <= 64; ++count)
+        {
+            for (int iteration = 0; iteration < 10; ++iteration)
+            {
+                var scores = new int[count + paddingLength + 16];
+                Array.Fill(scores, int.MaxValue);
+                Array.Fill(scores, int.MinValue, count, paddingLength);
+
+                for (int i = 0; i < count; ++i)
+                {
+                    scores[i] = random.Next(8) == 0
+                        ? (random.Next(2) == 0 ? minScore : maxScore)
+                        : (int)random.NextInt64(minScore, (long)maxScore + 1);
+                }
+
+                var description = $"count {count}, scores [{string.Join(", ", scores[..count])}]";
+
+                for (int start = 0; start < count; ++start)
+                {
+                    var expected = start;
+
+                    for (int i = start + 1; i < count; ++i)
+                    {
+                        if (scores[i] > scores[expected])
+                        {
+                            expected = i;
+                        }
+                    }
+
+                    var actual = implementation switch
+                    {
+                        IndexOfFirstMaxImplementation.Scalar => MovePicker.IndexOfFirstMaxScalar(scores, start, count),
+                        IndexOfFirstMaxImplementation.Vector128 => MovePicker.IndexOfFirstMaxVector128(scores, start, count),
+                        IndexOfFirstMaxImplementation.HardwareDependent => MovePicker.IndexOfFirstMax(scores, start, count),
+                        _ => throw new ArgumentOutOfRangeException(nameof(implementation), implementation, null)
+                    };
+
+                    Assert.AreEqual(expected, actual, $"start {start}, {description}");
+                }
+            }
+        }
+    }
+
     internal static Bitboard GetOppositeSideAttacks(Position position)
     {
         Span<Bitboard> buffer = stackalloc Bitboard[EvaluationContext.RequiredBufferSize];
@@ -246,6 +331,14 @@ public class MovePickerTest : BaseTest
         return MoveGenerator.GenerateAllMoves(position, movePool, oppositeSideAttacks).ToArray();
     }
 
+    private static Move[] GenerateAllCaptures(Position position, Bitboard oppositeSideAttacks)
+    {
+        Move* movePool = stackalloc Move[Constants.MaxNumberOfPseudolegalMovesInAPosition];
+        var count = MoveGenerator.GenerateAllCaptures(position, movePool, Constants.MaxNumberOfPseudolegalMovesInAPosition, oppositeSideAttacks);
+
+        return new Span<Move>(movePool, count).ToArray();
+    }
+
     internal static bool IsLegal(Position position, Move move)
     {
         var gameState = position.MakeMove(move);
@@ -257,16 +350,16 @@ public class MovePickerTest : BaseTest
 
     internal static void SetKillersAndCounterMove(Engine engine, int ply, Move firstKiller, Move secondKiller, Move counterMove, Move previousMove)
     {
-        Array.Clear(engine._killerMoves);
-        Array.Clear(engine._counterMoves);
+        engine._killerMoves.Clear();
+        engine._counterMoves.Clear();
 
-        engine._killerMoves[ply * 2] = firstKiller;
-        engine._killerMoves[(ply * 2) + 1] = secondKiller;
+        engine._killerMoves.Pointer[ply * 2] = firstKiller;
+        engine._killerMoves.Pointer[(ply * 2) + 1] = secondKiller;
 
         if (ply >= 1)
         {
             engine.Game.Stack(ply - 1).Move = previousMove;
-            engine._counterMoves[(previousMove.Piece() * 64) + previousMove.TargetSquare()] = counterMove;
+            engine._counterMoves.Pointer[(previousMove.Piece() * 64) + previousMove.TargetSquare()] = counterMove;
         }
     }
 
@@ -279,13 +372,17 @@ public class MovePickerTest : BaseTest
 
         for (int moveIndex = 0; moveIndex < moves.Length; ++moveIndex)
         {
+            var bestIndex = moveIndex;
+
             for (int j = moveIndex + 1; j < moves.Length; j++)
             {
-                if (scores[j] > scores[moveIndex])
+                if (scores[j] > scores[bestIndex])
                 {
-                    (scores[moveIndex], scores[j], moves[moveIndex], moves[j]) = (scores[j], scores[moveIndex], moves[j], moves[moveIndex]);
+                    bestIndex = j;
                 }
             }
+
+            (scores[moveIndex], scores[bestIndex], moves[moveIndex], moves[bestIndex]) = (scores[bestIndex], scores[moveIndex], moves[bestIndex], moves[moveIndex]);
 
             result.Add((moves[moveIndex], scores[moveIndex]));
         }
@@ -295,14 +392,14 @@ public class MovePickerTest : BaseTest
 
     internal static List<(Move Move, int Score)> GetAllMovesFromMovePicker(Engine engine, Position position, Bitboard oppositeSideAttacks, ShortMove ttMove, int ply, bool isInCheck, bool capturesOnly)
     {
-        Span<Move> moves = stackalloc Move[Constants.MaxNumberOfPseudolegalMovesInAPosition];
-        Span<int> moveScores = stackalloc int[Constants.MaxNumberOfPseudolegalMovesInAPosition];
+        Move* moves = stackalloc Move[Constants.MaxNumberOfPseudolegalMovesInAPosition];
+        int* moveScores = stackalloc int[Constants.MaxNumberOfPseudolegalMovesInAPosition];
 
-        var movePicker = new MovePicker(engine, position, ttMove, oppositeSideAttacks, ply, moves, moveScores, isInCheck: isInCheck, capturesOnly: capturesOnly);
+        var movePicker = new MovePicker(position, ttMove, oppositeSideAttacks, ply, moves, moveScores, Constants.MaxNumberOfPseudolegalMovesInAPosition, isInCheck: isInCheck, capturesOnly: capturesOnly);
 
         var result = new List<(Move, int)>();
 
-        while (movePicker.TryGetNext(out var move, out var score))
+        while (movePicker.TryGetNext(engine, position, out var move, out var score))
         {
             result.Add((move, score));
         }
