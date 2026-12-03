@@ -575,8 +575,8 @@ public unsafe partial class Position
             // Passed pawn without opponent pieces ahead (in its passed pawn mask)
             if ((passedPawnsMask & OccupancyBitboards[oppositeSide]).Empty())
             {
-                Debug.Assert((uint)bucket < PassedPawnNoEnemiesAheadBonus.Length && (uint)rank < PassedPawnNoEnemiesAheadBonus[bucket].Length);
-                Debug.Assert((uint)oppositeSideBucket < PassedPawnNoEnemiesAheadEnemyBonus.Length && (uint)rank < PassedPawnNoEnemiesAheadEnemyBonus[oppositeSideBucket].Length);
+                Debug.Assert((uint)bucket < EvaluationTablesPinned.ExpandedPassedPawnNoEnemiesAheadBonus.Length && (uint)rank < EvaluationTablesPinned.ExpandedPassedPawnNoEnemiesAheadBonus[bucket].Length);
+                Debug.Assert((uint)oppositeSideBucket < EvaluationTablesPinned.ExpandedPassedPawnNoEnemiesAheadEnemyBonus.Length && (uint)rank < EvaluationTablesPinned.ExpandedPassedPawnNoEnemiesAheadEnemyBonus[oppositeSideBucket].Length);
                 packedBonus += EvaluationTablesPinned.PassedPawnNoEnemiesAheadBonus[(bucket * 8) + rank];
                 packedBonus += EvaluationTablesPinned.PassedPawnNoEnemiesAheadEnemyBonus[(oppositeSideBucket * 8) + rank];
             }
@@ -589,8 +589,8 @@ public unsafe partial class Position
             Debug.Assert((uint)squareIndex < Constants.ChebyshevDistance.Length && (uint)oppositeSideKingSquare < Constants.ChebyshevDistance[squareIndex].Length);
             var enemyKingDistance = EvaluationTablesPinned.ChebyshevDistance[(squareIndex * 64) + oppositeSideKingSquare];
 
-            Debug.Assert((uint)bucket < PassedPawnBonus.Length && (uint)rank < PassedPawnBonus[bucket].Length);
-            Debug.Assert((uint)oppositeSideBucket < PassedPawnEnemyBonus.Length && (uint)rank < PassedPawnEnemyBonus[oppositeSideBucket].Length);
+            Debug.Assert((uint)bucket < EvaluationTablesPinned.ExpandedPassedPawnBonus.Length && (uint)rank < EvaluationTablesPinned.ExpandedPassedPawnBonus[bucket].Length);
+            Debug.Assert((uint)oppositeSideBucket < EvaluationTablesPinned.ExpandedPassedPawnEnemyBonus.Length && (uint)rank < EvaluationTablesPinned.ExpandedPassedPawnEnemyBonus[oppositeSideBucket].Length);
             Debug.Assert((uint)friendlyKingDistance < FriendlyKingDistanceToPassedPawnBonus.Length);
             Debug.Assert((uint)enemyKingDistance < EnemyKingDistanceToPassedPawnPenalty.Length);
             packedBonus += EvaluationTablesPinned.PassedPawnBonus[(bucket * 8) + rank]
@@ -821,8 +821,8 @@ public unsafe partial class Position
         if (((PieceBitboards[(int)Piece.P] | PieceBitboards[(int)Piece.p]) & fileMask).Empty())
         {
             var file = Constants.File(squareIndex);
-            Debug.Assert((uint)bucket < OpenFileRookBonus.Length && (uint)file < OpenFileRookBonus[bucket].Length);
-            Debug.Assert((uint)oppositeSideBucket < OpenFileRookEnemyBonus.Length && (uint)file < OpenFileRookEnemyBonus[oppositeSideBucket].Length);
+            Debug.Assert((uint)bucket < EvaluationTablesPinned.ExpandedOpenFileRookBonus.Length && (uint)file < EvaluationTablesPinned.ExpandedOpenFileRookBonus[bucket].Length);
+            Debug.Assert((uint)oppositeSideBucket < EvaluationTablesPinned.ExpandedOpenFileRookEnemyBonus.Length && (uint)file < EvaluationTablesPinned.ExpandedOpenFileRookEnemyBonus[oppositeSideBucket].Length);
             packedBonus += EvaluationTablesPinned.OpenFileRookBonus[(bucket * 8) + file];
             packedBonus += EvaluationTablesPinned.OpenFileRookEnemyBonus[(oppositeSideBucket * 8) + file];
         }
@@ -830,8 +830,8 @@ public unsafe partial class Position
         else if ((sameSidePawns & fileMask).Empty())
         {
             var file = Constants.File(squareIndex);
-            Debug.Assert((uint)bucket < SemiOpenFileRookBonus.Length && (uint)file < SemiOpenFileRookBonus[bucket].Length);
-            Debug.Assert((uint)oppositeSideBucket < SemiOpenFileRookEnemyBonus.Length && (uint)file < SemiOpenFileRookEnemyBonus[oppositeSideBucket].Length);
+            Debug.Assert((uint)bucket < EvaluationTablesPinned.ExpandedSemiOpenFileRookBonus.Length && (uint)file < EvaluationTablesPinned.ExpandedSemiOpenFileRookBonus[bucket].Length);
+            Debug.Assert((uint)oppositeSideBucket < EvaluationTablesPinned.ExpandedSemiOpenFileRookEnemyBonus.Length && (uint)file < EvaluationTablesPinned.ExpandedSemiOpenFileRookEnemyBonus[oppositeSideBucket].Length);
             packedBonus += EvaluationTablesPinned.SemiOpenFileRookBonus[(bucket * 8) + file];
             packedBonus += EvaluationTablesPinned.SemiOpenFileRookEnemyBonus[(oppositeSideBucket * 8) + file];
         }
@@ -901,13 +901,13 @@ public unsafe partial class Position
             // King on open file
             if (((PieceBitboards[(int)Piece.P] | PieceBitboards[(int)Piece.p]) & file).Empty())
             {
-                Debug.Assert((uint)bucket < OpenFileKingPenalty.Length && (uint)Constants.File(squareIndex) < OpenFileKingPenalty[bucket].Length);
+                Debug.Assert((uint)bucket < EvaluationTablesPinned.ExpandedOpenFileKingPenalty.Length && (uint)Constants.File(squareIndex) < EvaluationTablesPinned.ExpandedOpenFileKingPenalty[bucket].Length);
                 packedBonus += EvaluationTablesPinned.OpenFileKingPenalty[(bucket * 8) + (Constants.File(squareIndex))];
             }
             // King on semi-open file
             else if ((PieceBitboards[(int)Piece.P + kingSideOffset] & file).Empty())
             {
-                Debug.Assert((uint)bucket < SemiOpenFileKingPenalty.Length && (uint)Constants.File(squareIndex) < SemiOpenFileKingPenalty[bucket].Length);
+                Debug.Assert((uint)bucket < EvaluationTablesPinned.ExpandedSemiOpenFileKingPenalty.Length && (uint)Constants.File(squareIndex) < EvaluationTablesPinned.ExpandedSemiOpenFileKingPenalty[bucket].Length);
                 packedBonus += EvaluationTablesPinned.SemiOpenFileKingPenalty[(bucket * 8) + (Constants.File(squareIndex))];
             }
         }

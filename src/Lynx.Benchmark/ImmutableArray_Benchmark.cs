@@ -97,7 +97,7 @@ public class ImmutableArrayBenchmark : BaseBenchmark
     [Params(1, 10, 100, 1_000)]
     public int Size { get; set; }
 
-    public const int PSQTBucketCount = 23;
+    public const int TunedPSQTBucketCount = EvaluationPSQTs.TunedPSQTBucketCount;
 
 #pragma warning disable S2386 // Mutable fields should not be "public static"
 #pragma warning disable S3887 // Mutable, non-private fields should not be "readonly"
@@ -156,9 +156,9 @@ public class ImmutableArrayBenchmark : BaseBenchmark
 
         for (int friendEnemy = 0; friendEnemy < 2; ++friendEnemy)
         {
-            RegularArray[friendEnemy] = new int[PSQTBucketCount][][];
+            RegularArray[friendEnemy] = new int[TunedPSQTBucketCount][][];
 
-            for (int bucket = 0; bucket < PSQTBucketCount; ++bucket)
+            for (int bucket = 0; bucket < TunedPSQTBucketCount; ++bucket)
             {
                 RegularArray[friendEnemy][bucket] = new int[12][];
                 for (int piece = (int)Piece.P; piece <= (int)Piece.K; ++piece)
@@ -191,7 +191,7 @@ public class ImmutableArrayBenchmark : BaseBenchmark
         {
             for (int friendEnemy = 0; friendEnemy < 2; ++friendEnemy)
             {
-                for (int bucket = 0; bucket < PSQTBucketCount; ++bucket)
+                for (int bucket = 0; bucket < TunedPSQTBucketCount; ++bucket)
                 {
                     for (int piece = 0; piece < 12; ++piece)
                     {
@@ -215,7 +215,7 @@ public class ImmutableArrayBenchmark : BaseBenchmark
         {
             for (int friendEnemy = 0; friendEnemy < 2; ++friendEnemy)
             {
-                for (int bucket = 0; bucket < PSQTBucketCount; ++bucket)
+                for (int bucket = 0; bucket < TunedPSQTBucketCount; ++bucket)
                 {
                     for (int piece = 0; piece < 12; ++piece)
                     {

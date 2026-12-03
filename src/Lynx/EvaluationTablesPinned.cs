@@ -1,3 +1,5 @@
+using System.Diagnostics;
+
 using static Lynx.PinnedArrays;
 
 namespace Lynx;
@@ -29,16 +31,29 @@ public static unsafe class EvaluationTablesPinned
     public static readonly int* BadBishop_SameColorPawnsPenalty = CopyToPinnedArray(EvaluationParams.BadBishop_SameColorPawnsPenalty);
     public static readonly int* BadBishop_BlockedCentralPawnsPenalty = CopyToPinnedArray(EvaluationParams.BadBishop_BlockedCentralPawnsPenalty);
     public static readonly int* BackwardsPawnPenalty = CopyToPinnedArray(EvaluationParams.BackwardsPawnPenalty);
-    public static readonly int* SemiOpenFileRookEnemyBonus = FlattenToPinnedArray(EvaluationParams.SemiOpenFileRookEnemyBonus, stride: 8);
-    public static readonly int* SemiOpenFileRookBonus = FlattenToPinnedArray(EvaluationParams.SemiOpenFileRookBonus, stride: 8);
-    public static readonly int* SemiOpenFileKingPenalty = FlattenToPinnedArray(EvaluationParams.SemiOpenFileKingPenalty, stride: 8);
-    public static readonly int* PassedPawnNoEnemiesAheadEnemyBonus = FlattenToPinnedArray(EvaluationParams.PassedPawnNoEnemiesAheadEnemyBonus, stride: 8);
-    public static readonly int* PassedPawnNoEnemiesAheadBonus = FlattenToPinnedArray(EvaluationParams.PassedPawnNoEnemiesAheadBonus, stride: 8);
-    public static readonly int* PassedPawnEnemyBonus = FlattenToPinnedArray(EvaluationParams.PassedPawnEnemyBonus, stride: 8);
-    public static readonly int* PassedPawnBonus = FlattenToPinnedArray(EvaluationParams.PassedPawnBonus, stride: 8);
-    public static readonly int* OpenFileRookEnemyBonus = FlattenToPinnedArray(EvaluationParams.OpenFileRookEnemyBonus, stride: 8);
-    public static readonly int* OpenFileRookBonus = FlattenToPinnedArray(EvaluationParams.OpenFileRookBonus, stride: 8);
-    public static readonly int* OpenFileKingPenalty = FlattenToPinnedArray(EvaluationParams.OpenFileKingPenalty, stride: 8);
+
+    // King-bucketed tables: [EvaluationPSQTs.PSQTExpandedBucketCount][x]
+    internal static readonly int[][] ExpandedPassedPawnBonus = ExpandBuckets(EvaluationParams.PassedPawnBonus, indexedByFile: false);
+    internal static readonly int[][] ExpandedPassedPawnEnemyBonus = ExpandBuckets(EvaluationParams.PassedPawnEnemyBonus, indexedByFile: false);
+    internal static readonly int[][] ExpandedPassedPawnNoEnemiesAheadBonus = ExpandBuckets(EvaluationParams.PassedPawnNoEnemiesAheadBonus, indexedByFile: false);
+    internal static readonly int[][] ExpandedPassedPawnNoEnemiesAheadEnemyBonus = ExpandBuckets(EvaluationParams.PassedPawnNoEnemiesAheadEnemyBonus, indexedByFile: false);
+    internal static readonly int[][] ExpandedOpenFileKingPenalty = ExpandBuckets(EvaluationParams.OpenFileKingPenalty, indexedByFile: true);
+    internal static readonly int[][] ExpandedSemiOpenFileKingPenalty = ExpandBuckets(EvaluationParams.SemiOpenFileKingPenalty, indexedByFile: true);
+    internal static readonly int[][] ExpandedOpenFileRookBonus = ExpandBuckets(EvaluationParams.OpenFileRookBonus, indexedByFile: true);
+    internal static readonly int[][] ExpandedOpenFileRookEnemyBonus = ExpandBuckets(EvaluationParams.OpenFileRookEnemyBonus, indexedByFile: true);
+    internal static readonly int[][] ExpandedSemiOpenFileRookBonus = ExpandBuckets(EvaluationParams.SemiOpenFileRookBonus, indexedByFile: true);
+    internal static readonly int[][] ExpandedSemiOpenFileRookEnemyBonus = ExpandBuckets(EvaluationParams.SemiOpenFileRookEnemyBonus, indexedByFile: true);
+
+    public static readonly int* PassedPawnBonus = FlattenToPinnedArray(ExpandedPassedPawnBonus, stride: 8);
+    public static readonly int* PassedPawnEnemyBonus = FlattenToPinnedArray(ExpandedPassedPawnEnemyBonus, stride: 8);
+    public static readonly int* PassedPawnNoEnemiesAheadBonus = FlattenToPinnedArray(ExpandedPassedPawnNoEnemiesAheadBonus, stride: 8);
+    public static readonly int* PassedPawnNoEnemiesAheadEnemyBonus = FlattenToPinnedArray(ExpandedPassedPawnNoEnemiesAheadEnemyBonus, stride: 8);
+    public static readonly int* OpenFileKingPenalty = FlattenToPinnedArray(ExpandedOpenFileKingPenalty, stride: 8);
+    public static readonly int* SemiOpenFileKingPenalty = FlattenToPinnedArray(ExpandedSemiOpenFileKingPenalty, stride: 8);
+    public static readonly int* OpenFileRookBonus = FlattenToPinnedArray(ExpandedOpenFileRookBonus, stride: 8);
+    public static readonly int* OpenFileRookEnemyBonus = FlattenToPinnedArray(ExpandedOpenFileRookEnemyBonus, stride: 8);
+    public static readonly int* SemiOpenFileRookBonus = FlattenToPinnedArray(ExpandedSemiOpenFileRookBonus, stride: 8);
+    public static readonly int* SemiOpenFileRookEnemyBonus = FlattenToPinnedArray(ExpandedSemiOpenFileRookEnemyBonus, stride: 8);
 
     public static readonly int[][] DefendedThreatsBonusByPiece = [[], EvaluationParams.KnightThreatsBonus_Defended, EvaluationParams.BishopThreatsBonus_Defended, EvaluationParams.RookThreatsBonus_Defended, EvaluationParams.QueenThreatsBonus_Defended, EvaluationParams.KingThreatsBonus_Defended];
     public static readonly int* DefendedThreatsBonus = FlattenToPinnedArray(DefendedThreatsBonusByPiece, stride: 8);
@@ -56,4 +71,37 @@ public static unsafe class EvaluationTablesPinned
     public static readonly int* ChebyshevDistance = FlattenToPinnedArray(Constants.ChebyshevDistance, stride: 64);
 
     public static readonly int* GamePhaseByPiece = CopyToPinnedArray(EvaluationConstants.GamePhaseByPiece.ToArray());
+
+    /// <summary>
+    /// [<see cref="EvaluationPSQTs.TunedPSQTBucketCount"/>][x] -> [<see cref="EvaluationPSQTs.PSQTExpandedBucketCount"/>][x],
+    /// reversing the items of the mirrored buckets when they're <paramref name="indexedByFile"/>
+    /// </summary>
+    private static int[][] ExpandBuckets(int[][] tunedBuckets, bool indexedByFile)
+    {
+        var result = new int[EvaluationPSQTs.PSQTExpandedBucketCount][];
+
+        for (int bucket = 0; bucket < EvaluationPSQTs.PSQTExpandedBucketCount; ++bucket)
+        {
+            var tunedBucket = tunedBuckets[EvaluationPSQTs.TunedBucket(bucket)];
+
+            if (indexedByFile && EvaluationPSQTs.MirrorMask(bucket) != 0)
+            {
+                Debug.Assert(tunedBucket.Length == 8);
+
+                var mirroredBucket = new int[tunedBucket.Length];
+                for (int file = 0; file < mirroredBucket.Length; ++file)
+                {
+                    mirroredBucket[file] = tunedBucket[file ^ 7];
+                }
+
+                result[bucket] = mirroredBucket;
+            }
+            else
+            {
+                result[bucket] = tunedBucket;
+            }
+        }
+
+        return result;
+    }
 }
