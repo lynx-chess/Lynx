@@ -257,6 +257,9 @@ public unsafe partial class Position
             IsIncrementalEval = true;
         }
 
+        // Passed pawn without opponent pieces ahead (in its passed pawn mask)
+        packedScore += PassedPawnsNoEnemiesAhead(whitePawns, blackPawns, whiteBucket, blackBucket);
+
         // Kings - they can't be incremental due to the king buckets
         packedScore +=
             PSQT(whiteBucket, blackBucket, (int)Piece.K, whiteKing)
@@ -532,14 +535,12 @@ public unsafe partial class Position
         int packedBonus = 0;
 
         var rank = Constants.Rank(squareIndex);
-        var oppositeSide = (int)Side.Black;
         ulong passedPawnsMask;
         int pushSquare;
 
         if (pieceIndex == (int)Piece.p)
         {
             rank = 7 - rank;
-            oppositeSide = (int)Side.White;
             Debug.Assert((uint)squareIndex < Masks.BlackPassedPawnMasks.Length);
             passedPawnsMask = EvaluationTablesPinned.BlackPassedPawnMasks[squareIndex];
             pushSquare = squareIndex + 8;
@@ -572,15 +573,6 @@ public unsafe partial class Position
         // Passed pawn
         if ((oppositeSidePawns & passedPawnsMask).Empty())
         {
-            // Passed pawn without opponent pieces ahead (in its passed pawn mask)
-            if ((passedPawnsMask & OccupancyBitboards[oppositeSide]).Empty())
-            {
-                Debug.Assert((uint)bucket < PassedPawnNoEnemiesAheadBonus.Length && (uint)rank < PassedPawnNoEnemiesAheadBonus[bucket].Length);
-                Debug.Assert((uint)oppositeSideBucket < PassedPawnNoEnemiesAheadEnemyBonus.Length && (uint)rank < PassedPawnNoEnemiesAheadEnemyBonus[oppositeSideBucket].Length);
-                packedBonus += EvaluationTablesPinned.PassedPawnNoEnemiesAheadBonus[(bucket * 8) + rank];
-                packedBonus += EvaluationTablesPinned.PassedPawnNoEnemiesAheadEnemyBonus[(oppositeSideBucket * 8) + rank];
-            }
-
             // King distance to passed pawn
             Debug.Assert((uint)squareIndex < Constants.ChebyshevDistance.Length && (uint)sameSideKingSquare < Constants.ChebyshevDistance[squareIndex].Length);
             var friendlyKingDistance = EvaluationTablesPinned.ChebyshevDistance[(squareIndex * 64) + sameSideKingSquare];
@@ -607,6 +599,88 @@ public unsafe partial class Position
         }
 
         return packedBonus;
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private int PassedPawnsNoEnemiesAhead(Bitboard whitePawns, Bitboard blackPawns, int whiteBucket, int blackBucket)
+    {
+        int packedBonus = 0;
+
+        var whitePassedPawns = WhitePassedPawns(whitePawns, blackPawns);
+        while (whitePassedPawns.NotEmpty())
+        {
+            whitePassedPawns = whitePassedPawns.WithoutLS1B(out var squareIndex);
+
+            packedBonus += PassedPawnNoEnemiesAhead(squareIndex, (int)Piece.P, whiteBucket, blackBucket);
+        }
+
+        var blackPassedPawns = BlackPassedPawns(whitePawns, blackPawns);
+        while (blackPassedPawns.NotEmpty())
+        {
+            blackPassedPawns = blackPassedPawns.WithoutLS1B(out var squareIndex);
+
+            packedBonus -= PassedPawnNoEnemiesAhead(squareIndex, (int)Piece.p, blackBucket, whiteBucket);
+        }
+
+        return packedBonus;
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal int PassedPawnNoEnemiesAhead(int squareIndex, int pieceIndex, int bucket, int oppositeSideBucket)
+    {
+        var rank = Constants.Rank(squareIndex);
+        var oppositeSide = (int)Side.Black;
+        ulong passedPawnsMask;
+
+        if (pieceIndex == (int)Piece.p)
+        {
+            rank = 7 - rank;
+            oppositeSide = (int)Side.White;
+            Debug.Assert((uint)squareIndex < Masks.BlackPassedPawnMasks.Length);
+            passedPawnsMask = EvaluationTablesPinned.BlackPassedPawnMasks[squareIndex];
+        }
+        else
+        {
+            Debug.Assert((uint)squareIndex < Masks.WhitePassedPawnMasks.Length);
+            passedPawnsMask = EvaluationTablesPinned.WhitePassedPawnMasks[squareIndex];
+        }
+
+        Debug.Assert((PieceBitboards[(int)Piece.p - pieceIndex] & passedPawnsMask).Empty(), "Only passed pawns are expected");
+
+        if ((passedPawnsMask & OccupancyBitboards[oppositeSide]).NotEmpty())
+        {
+            return 0;
+        }
+
+        Debug.Assert((uint)bucket < PassedPawnNoEnemiesAheadBonus.Length && (uint)rank < PassedPawnNoEnemiesAheadBonus[bucket].Length);
+        Debug.Assert((uint)oppositeSideBucket < PassedPawnNoEnemiesAheadEnemyBonus.Length && (uint)rank < PassedPawnNoEnemiesAheadEnemyBonus[oppositeSideBucket].Length);
+
+        return EvaluationTablesPinned.PassedPawnNoEnemiesAheadBonus[(bucket * 8) + rank]
+            + EvaluationTablesPinned.PassedPawnNoEnemiesAheadEnemyBonus[(oppositeSideBucket * 8) + rank];
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal static Bitboard WhitePassedPawns(Bitboard whitePawns, Bitboard blackPawns)
+    {
+        var blackPawnsFrontSpan = blackPawns.ShiftDown();
+
+        blackPawnsFrontSpan |= blackPawnsFrontSpan << 8;
+        blackPawnsFrontSpan |= blackPawnsFrontSpan << 16;
+        blackPawnsFrontSpan |= blackPawnsFrontSpan << 32;
+
+        return whitePawns & ~(blackPawnsFrontSpan | blackPawnsFrontSpan.ShiftLeft() | blackPawnsFrontSpan.ShiftRight());
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal static Bitboard BlackPassedPawns(Bitboard whitePawns, Bitboard blackPawns)
+    {
+        var whitePawnsFrontSpan = whitePawns.ShiftUp();
+
+        whitePawnsFrontSpan |= whitePawnsFrontSpan >> 8;
+        whitePawnsFrontSpan |= whitePawnsFrontSpan >> 16;
+        whitePawnsFrontSpan |= whitePawnsFrontSpan >> 32;
+
+        return blackPawns & ~(whitePawnsFrontSpan | whitePawnsFrontSpan.ShiftLeft() | whitePawnsFrontSpan.ShiftRight());
     }
 
     /// <summary>

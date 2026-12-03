@@ -488,6 +488,93 @@ public unsafe class PositionTest
     }
 
     /// <summary>
+    /// Exhaustive for one pawn of each side. Both definitions are per pawn and an OR over the opponent pawns, so this also covers any set of pawns
+    /// </summary>
+    [Test]
+    public void PassedPawns_MatchPassedPawnMasks()
+    {
+        for (int pawnSquare = 0; pawnSquare < 64; ++pawnSquare)
+        {
+            for (int opponentPawnSquare = 0; opponentPawnSquare < 64; ++opponentPawnSquare)
+            {
+                if (pawnSquare == opponentPawnSquare)
+                {
+                    continue;
+                }
+
+                Bitboard pawn = 1UL << pawnSquare;
+                Bitboard opponentPawn = 1UL << opponentPawnSquare;
+
+                var expectedWhitePassedPawns = (Masks.WhitePassedPawnMasks[pawnSquare] & opponentPawn) == 0 ? pawn : 0;
+                Assert.AreEqual(expectedWhitePassedPawns, Position.WhitePassedPawns(pawn, opponentPawn), $"White pawn {(BoardSquare)pawnSquare}, black pawn {(BoardSquare)opponentPawnSquare}");
+
+                var expectedBlackPassedPawns = (Masks.BlackPassedPawnMasks[pawnSquare] & opponentPawn) == 0 ? pawn : 0;
+                Assert.AreEqual(expectedBlackPassedPawns, Position.BlackPassedPawns(opponentPawn, pawn), $"Black pawn {(BoardSquare)pawnSquare}, white pawn {(BoardSquare)opponentPawnSquare}");
+            }
+        }
+    }
+
+    [Test]
+    public void PassedPawns_MatchPassedPawnMasks_RandomPawnSets()
+    {
+        var random = new Random(1234);
+
+        for (int i = 0; i < 10_000; ++i)
+        {
+            Bitboard whitePawns = (ulong)random.NextInt64() & (ulong)random.NextInt64() & 0x00FF_FFFF_FFFF_FF00;
+            Bitboard blackPawns = (ulong)random.NextInt64() & (ulong)random.NextInt64() & 0x00FF_FFFF_FFFF_FF00 & ~whitePawns;
+
+            Bitboard expectedWhitePassedPawns = 0;
+            Bitboard expectedBlackPassedPawns = 0;
+
+            for (int square = 0; square < 64; ++square)
+            {
+                if (whitePawns.GetBit(square) && (Masks.WhitePassedPawnMasks[square] & blackPawns) == 0)
+                {
+                    expectedWhitePassedPawns.SetBit(square);
+                }
+
+                if (blackPawns.GetBit(square) && (Masks.BlackPassedPawnMasks[square] & whitePawns) == 0)
+                {
+                    expectedBlackPassedPawns.SetBit(square);
+                }
+            }
+
+            Assert.AreEqual(expectedWhitePassedPawns, Position.WhitePassedPawns(whitePawns, blackPawns));
+            Assert.AreEqual(expectedBlackPassedPawns, Position.BlackPassedPawns(whitePawns, blackPawns));
+        }
+    }
+
+    /// <summary>
+    /// Both positions in each case have the same pawns and kings, and therefore the same pawnEvalTable entry,
+    /// but only one of them has an opponent piece ahead of the passed pawn.
+    /// The eval of the second one can't depend on the first one having been evaluated before with the same pawnEvalTable.
+    /// </summary>
+    [TestCase("6k1/3n4/8/3P4/8/8/8/6K1 w - - 0 1", "6k1/n7/8/3P4/8/8/8/6K1 w - - 0 1")]
+    [TestCase("6k1/n7/8/3P4/8/8/8/6K1 w - - 0 1", "6k1/3n4/8/3P4/8/8/8/6K1 w - - 0 1")]
+    [TestCase("6k1/8/8/8/3p4/8/3N4/6K1 b - - 0 1", "6k1/8/8/8/3p4/8/N7/6K1 b - - 0 1")]
+    [TestCase("6k1/8/8/8/3p4/8/N7/6K1 b - - 0 1", "6k1/8/8/8/3p4/8/3N4/6K1 b - - 0 1")]
+    public void StaticEvaluation_DoesNotDependOnPawnEvalTableContents(string firstFen, string secondFen)
+    {
+        var pawnEvalTable = new PawnTableElement[Constants.KingPawnHashSize];
+        Span<Bitboard> buffer = stackalloc Bitboard[EvaluationContext.RequiredBufferSize];
+
+        var firstPosition = new Position(firstFen);
+        var secondPosition = new Position(secondFen);
+        Assert.AreEqual(firstPosition.KingPawnUniqueIdentifier, secondPosition.KingPawnUniqueIdentifier);
+
+        var evaluationContext = new EvaluationContext(buffer);
+        firstPosition.StaticEvaluation(0, pawnEvalTable, ref evaluationContext);
+
+        evaluationContext = new EvaluationContext(buffer);
+        var evalAfterFirstPosition = secondPosition.StaticEvaluation(0, pawnEvalTable, ref evaluationContext).Score;
+
+        var evalWithEmptyPawnEvalTable = new Position(secondFen).StaticEvaluation(0).Score;
+
+        Assert.AreEqual(evalWithEmptyPawnEvalTable, evalAfterFirstPosition);
+    }
+
+    /// <summary>
     /// 8   . . . . k . . r
     /// 7   p . . . . . . p
     /// 6   . . . . . . . .
@@ -1270,9 +1357,25 @@ public unsafe class PositionTest
 
             return pieceIndex switch
             {
-                (int)Piece.P or (int)Piece.p => position.PawnAdditionalEvaluation(ref evaluationContext, bucket, oppositeSideBucket, pieceSquareIndex, pieceIndex, sameSideKingSquare, oppositeSideKingSquare),
+                (int)Piece.P or (int)Piece.p => position.PawnAdditionalEvaluation(ref evaluationContext, bucket, oppositeSideBucket, pieceSquareIndex, pieceIndex, sameSideKingSquare, oppositeSideKingSquare)
+                    + PassedPawnNoEnemiesAhead(position, bucket, oppositeSideBucket, pieceSquareIndex, pieceIndex),
                 _ => position.AdditionalPieceEvaluation(ref evaluationContext, pieceSquareIndex, bucket, oppositeSideBucket, pieceIndex, pieceSide, enemyPawnAttacks, oppositeSideKingSquare)
             };
+        }
+
+        // Evaluated outside of PawnAdditionalEvaluation, see Position.PassedPawnsNoEnemiesAhead
+        static int PassedPawnNoEnemiesAhead(Position position, int bucket, int oppositeSideBucket, int pieceSquareIndex, int pieceIndex)
+        {
+            var whitePawns = position.PieceBitboards[(int)Piece.P];
+            var blackPawns = position.PieceBitboards[(int)Piece.p];
+
+            var passedPawns = pieceIndex == (int)Piece.P
+                ? Position.WhitePassedPawns(whitePawns, blackPawns)
+                : Position.BlackPassedPawns(whitePawns, blackPawns);
+
+            return passedPawns.GetBit(pieceSquareIndex)
+                ? position.PassedPawnNoEnemiesAhead(pieceSquareIndex, pieceIndex, bucket, oppositeSideBucket)
+                : 0;
         }
     }
 
