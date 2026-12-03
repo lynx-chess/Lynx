@@ -546,6 +546,41 @@ public unsafe class PositionTest
     }
 
     /// <summary>
+    /// <see cref="Position.WhitePassedPawns"/> and <see cref="Position.BlackPassedPawns"/> are also used with the whole opponent occupancy,
+    /// whose pieces (unlike pawns) can be on the 1st and 8th ranks
+    /// </summary>
+    [Test]
+    public void PassedPawns_MatchPassedPawnMasks_RandomOpponentPieces()
+    {
+        var random = new Random(5678);
+
+        for (int i = 0; i < 10_000; ++i)
+        {
+            Bitboard pawns = (ulong)random.NextInt64() & (ulong)random.NextInt64() & 0x00FF_FFFF_FFFF_FF00;
+            Bitboard opponentPieces = (ulong)random.NextInt64() & (ulong)random.NextInt64() & (ulong)random.NextInt64() & ~pawns;
+
+            Bitboard expectedWhitePawns = 0;
+            Bitboard expectedBlackPawns = 0;
+
+            for (int square = 0; square < 64; ++square)
+            {
+                if (pawns.GetBit(square) && (Masks.WhitePassedPawnMasks[square] & opponentPieces) == 0)
+                {
+                    expectedWhitePawns.SetBit(square);
+                }
+
+                if (pawns.GetBit(square) && (Masks.BlackPassedPawnMasks[square] & opponentPieces) == 0)
+                {
+                    expectedBlackPawns.SetBit(square);
+                }
+            }
+
+            Assert.AreEqual(expectedWhitePawns, Position.WhitePassedPawns(pawns, opponentPieces));
+            Assert.AreEqual(expectedBlackPawns, Position.BlackPassedPawns(opponentPieces, pawns));
+        }
+    }
+
+    /// <summary>
     /// Both positions in each case have the same pawns and kings, and therefore the same pawnEvalTable entry,
     /// but only one of them has an opponent piece ahead of the passed pawn.
     /// The eval of the second one can't depend on the first one having been evaluated before with the same pawnEvalTable.
@@ -1369,11 +1404,11 @@ public unsafe class PositionTest
             var whitePawns = position.PieceBitboards[(int)Piece.P];
             var blackPawns = position.PieceBitboards[(int)Piece.p];
 
-            var passedPawns = pieceIndex == (int)Piece.P
-                ? Position.WhitePassedPawns(whitePawns, blackPawns)
-                : Position.BlackPassedPawns(whitePawns, blackPawns);
+            var pawnsWithoutEnemiesAhead = pieceIndex == (int)Piece.P
+                ? Position.WhitePassedPawns(whitePawns, position.OccupancyBitboards[(int)Side.Black])
+                : Position.BlackPassedPawns(position.OccupancyBitboards[(int)Side.White], blackPawns);
 
-            return passedPawns.GetBit(pieceSquareIndex)
+            return pawnsWithoutEnemiesAhead.GetBit(pieceSquareIndex)
                 ? position.PassedPawnNoEnemiesAhead(pieceSquareIndex, pieceIndex, bucket, oppositeSideBucket)
                 : 0;
         }

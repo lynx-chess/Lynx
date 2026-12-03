@@ -606,18 +606,19 @@ public unsafe partial class Position
     {
         int packedBonus = 0;
 
-        var whitePassedPawns = WhitePassedPawns(whitePawns, blackPawns);
-        while (whitePassedPawns.NotEmpty())
+        // Pawns without opponent pieces ahead are also passed pawns, since opponent pawns are opponent pieces
+        var whitePawnsWithoutEnemiesAhead = WhitePassedPawns(whitePawns, OccupancyBitboards[(int)Side.Black]);
+        while (whitePawnsWithoutEnemiesAhead.NotEmpty())
         {
-            whitePassedPawns = whitePassedPawns.WithoutLS1B(out var squareIndex);
+            whitePawnsWithoutEnemiesAhead = whitePawnsWithoutEnemiesAhead.WithoutLS1B(out var squareIndex);
 
             packedBonus += PassedPawnNoEnemiesAhead(squareIndex, (int)Piece.P, whiteBucket, blackBucket);
         }
 
-        var blackPassedPawns = BlackPassedPawns(whitePawns, blackPawns);
-        while (blackPassedPawns.NotEmpty())
+        var blackPawnsWithoutEnemiesAhead = BlackPassedPawns(OccupancyBitboards[(int)Side.White], blackPawns);
+        while (blackPawnsWithoutEnemiesAhead.NotEmpty())
         {
-            blackPassedPawns = blackPassedPawns.WithoutLS1B(out var squareIndex);
+            blackPawnsWithoutEnemiesAhead = blackPawnsWithoutEnemiesAhead.WithoutLS1B(out var squareIndex);
 
             packedBonus -= PassedPawnNoEnemiesAhead(squareIndex, (int)Piece.p, blackBucket, whiteBucket);
         }
@@ -629,28 +630,16 @@ public unsafe partial class Position
     internal int PassedPawnNoEnemiesAhead(int squareIndex, int pieceIndex, int bucket, int oppositeSideBucket)
     {
         var rank = Constants.Rank(squareIndex);
-        var oppositeSide = (int)Side.Black;
-        ulong passedPawnsMask;
 
         if (pieceIndex == (int)Piece.p)
         {
             rank = 7 - rank;
-            oppositeSide = (int)Side.White;
-            Debug.Assert((uint)squareIndex < Masks.BlackPassedPawnMasks.Length);
-            passedPawnsMask = EvaluationTablesPinned.BlackPassedPawnMasks[squareIndex];
-        }
-        else
-        {
-            Debug.Assert((uint)squareIndex < Masks.WhitePassedPawnMasks.Length);
-            passedPawnsMask = EvaluationTablesPinned.WhitePassedPawnMasks[squareIndex];
         }
 
-        Debug.Assert((PieceBitboards[(int)Piece.p - pieceIndex] & passedPawnsMask).Empty(), "Only passed pawns are expected");
-
-        if ((passedPawnsMask & OccupancyBitboards[oppositeSide]).NotEmpty())
-        {
-            return 0;
-        }
+        Debug.Assert(pieceIndex == (int)Piece.P
+            ? (Masks.WhitePassedPawnMasks[squareIndex] & OccupancyBitboards[(int)Side.Black]).Empty()
+            : (Masks.BlackPassedPawnMasks[squareIndex] & OccupancyBitboards[(int)Side.White]).Empty(),
+            "Only pawns without opponent pieces ahead are expected");
 
         Debug.Assert((uint)bucket < PassedPawnNoEnemiesAheadBonus.Length && (uint)rank < PassedPawnNoEnemiesAheadBonus[bucket].Length);
         Debug.Assert((uint)oppositeSideBucket < PassedPawnNoEnemiesAheadEnemyBonus.Length && (uint)rank < PassedPawnNoEnemiesAheadEnemyBonus[oppositeSideBucket].Length);
@@ -660,27 +649,27 @@ public unsafe partial class Position
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    internal static Bitboard WhitePassedPawns(Bitboard whitePawns, Bitboard blackPawns)
+    internal static Bitboard WhitePassedPawns(Bitboard whitePawns, Bitboard blackPieces)
     {
-        var blackPawnsFrontSpan = blackPawns.ShiftDown();
+        var blackPiecesFrontSpan = blackPieces.ShiftDown();
 
-        blackPawnsFrontSpan |= blackPawnsFrontSpan << 8;
-        blackPawnsFrontSpan |= blackPawnsFrontSpan << 16;
-        blackPawnsFrontSpan |= blackPawnsFrontSpan << 32;
+        blackPiecesFrontSpan |= blackPiecesFrontSpan << 8;
+        blackPiecesFrontSpan |= blackPiecesFrontSpan << 16;
+        blackPiecesFrontSpan |= blackPiecesFrontSpan << 32;
 
-        return whitePawns & ~(blackPawnsFrontSpan | blackPawnsFrontSpan.ShiftLeft() | blackPawnsFrontSpan.ShiftRight());
+        return whitePawns & ~(blackPiecesFrontSpan | blackPiecesFrontSpan.ShiftLeft() | blackPiecesFrontSpan.ShiftRight());
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    internal static Bitboard BlackPassedPawns(Bitboard whitePawns, Bitboard blackPawns)
+    internal static Bitboard BlackPassedPawns(Bitboard whitePieces, Bitboard blackPawns)
     {
-        var whitePawnsFrontSpan = whitePawns.ShiftUp();
+        var whitePiecesFrontSpan = whitePieces.ShiftUp();
 
-        whitePawnsFrontSpan |= whitePawnsFrontSpan >> 8;
-        whitePawnsFrontSpan |= whitePawnsFrontSpan >> 16;
-        whitePawnsFrontSpan |= whitePawnsFrontSpan >> 32;
+        whitePiecesFrontSpan |= whitePiecesFrontSpan >> 8;
+        whitePiecesFrontSpan |= whitePiecesFrontSpan >> 16;
+        whitePiecesFrontSpan |= whitePiecesFrontSpan >> 32;
 
-        return blackPawns & ~(whitePawnsFrontSpan | whitePawnsFrontSpan.ShiftLeft() | whitePawnsFrontSpan.ShiftRight());
+        return blackPawns & ~(whitePiecesFrontSpan | whitePiecesFrontSpan.ShiftLeft() | whitePiecesFrontSpan.ShiftRight());
     }
 
     /// <summary>
