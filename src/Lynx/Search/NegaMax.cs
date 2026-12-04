@@ -985,6 +985,8 @@ public sealed partial class Engine
                 continue;
             }
 
+            PrefetchPawnEvalEntry(position);
+
             ++_nodes;
             Unsafe.Add(ref visitedMovesRef, visitedMovesCounter) = move;
 
