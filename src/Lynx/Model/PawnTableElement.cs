@@ -11,10 +11,13 @@ public struct PawnTableElement
 
     public int PackedScore;
 
-    public void Update(ulong key, int packedScore)
+    public bool HasPassedPawns;
+
+    public void Update(ulong key, int packedScore, bool hasPassedPawns)
     {
         Key = key;
         PackedScore = packedScore;
+        HasPassedPawns = hasPassedPawns;
     }
 }
 

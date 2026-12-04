@@ -609,6 +609,12 @@ public unsafe class PositionTest
         Assert.AreEqual(evalWithEmptyPawnEvalTable, evalAfterFirstPosition);
     }
 
+    [Test]
+    public void PawnTableElement_Is16Bytes()
+    {
+        Assert.AreEqual(16, System.Runtime.CompilerServices.Unsafe.SizeOf<PawnTableElement>());
+    }
+
     /// <summary>
     /// 8   . . . . k . . r
     /// 7   p . . . . . . p

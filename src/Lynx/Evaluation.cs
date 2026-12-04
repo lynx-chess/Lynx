@@ -73,6 +73,8 @@ public unsafe partial class Position
         int blackPawnKingRingAttacks = (blackPawnAttacks & EvaluationTablesPinned.KingRing[whiteKing]).CountBits();
         evaluationContext.IncreaseKingRingAttacks((int)Side.Black, blackPawnKingRingAttacks);
 
+        bool hasPassedPawns;
+
         if (IsIncrementalEval)
         {
             packedScore = IncrementalEvalAccumulator;
@@ -85,6 +87,7 @@ public unsafe partial class Position
             if (entry.Key == _kingPawnUniqueIdentifier)
             {
                 packedScore += entry.PackedScore;
+                hasPassedPawns = entry.HasPassedPawns;
             }
             // Not hit in pawnEvalTable table
             else
@@ -107,7 +110,9 @@ public unsafe partial class Position
                     pawnScore -= PawnAdditionalEvaluation(ref evaluationContext, blackBucket, whiteBucket, pieceSquareIndex, (int)Piece.p, blackKing, whiteKing);
                 }
 
-                entry.Update(_kingPawnUniqueIdentifier, pawnScore);
+                hasPassedPawns = (WhitePassedPawns(whitePawns, blackPawns) | BlackPassedPawns(whitePawns, blackPawns)).NotEmpty();
+
+                entry.Update(_kingPawnUniqueIdentifier, pawnScore, hasPassedPawns);
                 packedScore += pawnScore;
             }
 
@@ -158,6 +163,7 @@ public unsafe partial class Position
             if (entry.Key == _kingPawnUniqueIdentifier)
             {
                 packedScore += entry.PackedScore;
+                hasPassedPawns = entry.HasPassedPawns;
 
                 // White pawns
                 var whitePawnsCopy = PieceBitboards[(int)Piece.P];
@@ -203,7 +209,9 @@ public unsafe partial class Position
                     pawnScore -= PawnAdditionalEvaluation(ref evaluationContext, blackBucket, whiteBucket, pieceSquareIndex, (int)Piece.p, blackKing, whiteKing);
                 }
 
-                entry.Update(_kingPawnUniqueIdentifier, pawnScore);
+                hasPassedPawns = (WhitePassedPawns(whitePawns, blackPawns) | BlackPassedPawns(whitePawns, blackPawns)).NotEmpty();
+
+                entry.Update(_kingPawnUniqueIdentifier, pawnScore, hasPassedPawns);
                 packedScore += pawnScore;
             }
 
@@ -257,8 +265,11 @@ public unsafe partial class Position
             IsIncrementalEval = true;
         }
 
-        // Passed pawn without opponent pieces ahead (in its passed pawn mask)
-        packedScore += PassedPawnsNoEnemiesAhead(whitePawns, blackPawns, whiteBucket, blackBucket);
+        // Passed pawn without opponent pieces ahead (in its passed pawn mask): none without passed pawns
+        if (hasPassedPawns)
+        {
+            packedScore += PassedPawnsNoEnemiesAhead(whitePawns, blackPawns, whiteBucket, blackBucket);
+        }
 
         // Kings - they can't be incremental due to the king buckets
         packedScore +=
