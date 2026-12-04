@@ -484,6 +484,7 @@ public sealed partial class Engine
                 : Game.HalfMovesWithoutCaptureOrPawnMove + 1;
 
             _tt.PrefetchTTEntry(position, nextHalfMovesCounter);
+            PrefetchPawnEvalEntry(position);
 
             int singularDepthExtensions = 0;
 
