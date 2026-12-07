@@ -1,6 +1,8 @@
 ﻿using Lynx.Model;
 using System.Diagnostics;
 using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
+using System.Runtime.Intrinsics.X86;
 using System.Text;
 
 namespace Lynx;
@@ -117,6 +119,18 @@ public sealed partial class Engine
         Debug.Assert(index < _captureHistory.Length);
 
         return ref _captureHistory.Pointer[index];
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private unsafe void PrefetchPawnEvalEntry(Position position)
+    {
+        if (Sse.IsSupported)
+        {
+            // _pawnEvalTable is pinned
+            var pawnEvalTable = (PawnTableElement*)Unsafe.AsPointer(ref MemoryMarshal.GetArrayDataReference(_pawnEvalTable));
+
+            Sse.Prefetch0(pawnEvalTable + (position.KingPawnUniqueIdentifier & Constants.KingPawnHashMask));
+        }
     }
 
     /// <summary>
