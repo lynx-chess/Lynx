@@ -1,7 +1,9 @@
 using Lynx.Model;
 using System.Diagnostics;
+using System.Numerics;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
+using System.Runtime.Intrinsics;
 
 namespace Lynx;
 
@@ -24,10 +26,13 @@ internal enum Stage
     EndStage,
 }
 
-internal ref struct MovePicker
+/// <summary>
+/// Staged move generation.
+/// This struct can't hold managed references or byrefs (<see cref="Span{T}"/>) to prevent JIT from zeroing the whole struct
+/// in <see cref="Engine.NegaMax"/> and <see cref="Engine.QuiescenceSearch"/> prologue on every call.
+/// </summary>
+internal unsafe ref struct MovePicker
 {
-    private readonly Engine _engine;
-    private readonly Position _position;
     private readonly Bitboard _oppositeSideAttacks;
     private readonly ShortMove _ttMove;
     private readonly int _ply;
@@ -37,8 +42,9 @@ internal ref struct MovePicker
     private readonly int _oppositeSideKing;
     private readonly int _checkerSquare;
     private readonly Bitboard _evasionTargets;
-    private readonly Span<Move> _moves;
-    private readonly Span<int> _moveScores;
+    private readonly Move* _moves;
+    private readonly int* _moveScores;
+    private readonly int _bufferLength;
 
     private Stage _stage;
     private int _count;
@@ -50,12 +56,10 @@ internal ref struct MovePicker
 
     internal readonly Stage Stage => _stage;
 
-    public MovePicker(Engine engine, Position position, ShortMove ttMove, Bitboard oppositeSideAttacks, int ply, Span<Move> moves, Span<int> moveScores, bool isInCheck, bool capturesOnly)
+    public MovePicker(Position position, ShortMove ttMove, Bitboard oppositeSideAttacks, int ply, Move* moves, int* moveScores, int bufferLength, bool isInCheck, bool capturesOnly)
     {
         Debug.Assert(!(capturesOnly && isInCheck));
 
-        _engine = engine;
-        _position = position;
         _ttMove = ttMove;
         _oppositeSideAttacks = oppositeSideAttacks;
         _ply = ply;
@@ -63,6 +67,7 @@ internal ref struct MovePicker
         _stage = _capturesOnly ? Stage.GenerateNoisyMovesStage : Stage.TTMoveStage;
         _moves = moves;
         _moveScores = moveScores;
+        _bufferLength = bufferLength;
 
         // If enabled, we prepare to filter out most moves that can't get the king out of check
         if (isInCheck)
@@ -84,12 +89,12 @@ internal ref struct MovePicker
                 _checkerSquare = checkers.GetLS1BIndex();
 
                 // Capturing the attacker or blocking its ray (only B, R and Q)
-                _evasionTargets = checkers | Attacks.RaysBetween[_oppositeSideKingSquare][_checkerSquare];
+                _evasionTargets = checkers | Attacks.RaysBetween(_oppositeSideKingSquare, _checkerSquare);
             }
         }
     }
 
-    public bool TryGetNext(out Move move, out int score)
+    public bool TryGetNext(Engine engine, Position position, out Move move, out int score)
     {
         while (true)
         {
@@ -99,12 +104,12 @@ internal ref struct MovePicker
                     {
                         _stage = Stage.GenerateNoisyMovesStage;
 
-                        var fullTTMove = MoveGenerator.GenerateFullTTMove(_ttMove, _position, _oppositeSideAttacks);
+                        var fullTTMove = MoveGenerator.GenerateFullTTMove(_ttMove, position, _oppositeSideAttacks);
 
                         if (fullTTMove != 0
                             && (ShortMove)fullTTMove == _ttMove
-                            && MoveGenerator.IsPseudoLegal(_position, fullTTMove, _oppositeSideAttacks)
-                            && (!_isInCheck || IsEvasion(fullTTMove)))
+                            && MoveGenerator.IsPseudoLegal(position, fullTTMove, _oppositeSideAttacks)
+                            && (!_isInCheck || IsEvasion(fullTTMove, position)))
                         {
                             _ttMoveGenerated = true;
 
@@ -120,17 +125,19 @@ internal ref struct MovePicker
                     {
                         _stage = Stage.GoodNoisyMovesStage;
 
-                        _count = MoveGenerator.GenerateAllCaptures(_position, _moves, _oppositeSideAttacks).Length;
+                        _count = MoveGenerator.GenerateAllCaptures(position, _moves, _bufferLength, _oppositeSideAttacks);
 
                         if (_isInCheck)
                         {
-                            _count = RemoveNonEvasions(_count);
+                            _count = RemoveNonEvasions(_count, position);
                         }
 
                         for (int i = 0; i < _count; ++i)
                         {
-                            _moveScores[i] = _engine.ScoreMoveQSearch(_position, _moves[i], _ttMove);
+                            _moveScores[i] = engine.ScoreMoveQSearch(position, _moves[i], _ttMove);
                         }
+
+                        PadScores();
 
                         break;
                     }
@@ -164,8 +171,8 @@ internal ref struct MovePicker
                     {
                         _stage = Stage.SecondKillerMoveStage;
 
-                        var killer = _engine.GetKillerMove(_ply, 0);
-                        if (IsValidQuietCandidate(killer))
+                        var killer = engine.GetKillerMove(_ply, 0);
+                        if (IsValidQuietCandidate(killer, position))
                         {
                             _firstKiller = killer;
 
@@ -181,8 +188,8 @@ internal ref struct MovePicker
                     {
                         _stage = Stage.CounterMoveStage;
 
-                        var killer = _engine.GetKillerMove(_ply, 1);
-                        if (killer != _firstKiller && IsValidQuietCandidate(killer))
+                        var killer = engine.GetKillerMove(_ply, 1);
+                        if (killer != _firstKiller && IsValidQuietCandidate(killer, position))
                         {
                             _secondKiller = killer;
 
@@ -200,8 +207,8 @@ internal ref struct MovePicker
 
                         if (_ply >= 1)
                         {
-                            var counterMove = _engine.GetCounterMove(_ply);
-                            if (counterMove != _firstKiller && counterMove != _secondKiller && IsValidQuietCandidate(counterMove))
+                            var counterMove = engine.GetCounterMove(_ply);
+                            if (counterMove != _firstKiller && counterMove != _secondKiller && IsValidQuietCandidate(counterMove, position))
                             {
                                 _counterMove = counterMove;
 
@@ -230,19 +237,21 @@ internal ref struct MovePicker
                         _stage = Stage.QuietMovesStage;
 
                         // No more noisy moves, so their buffers can be reused
-                        var quietMoves = MoveGenerator.GenerateAllQuiets(_position, _moves, _oppositeSideAttacks);
+                        var quietMovesCount = MoveGenerator.GenerateAllQuiets(position, _moves, _bufferLength, _oppositeSideAttacks);
 
                         // Removing moves already returned in previous stages, preserving the order of the rest
                         _count = 0;
                         _index = 0;
 
-                        foreach (var quietMove in quietMoves)
+                        for (int i = 0; i < quietMovesCount; ++i)
                         {
+                            var quietMove = _moves[i];
+
                             if (quietMove == _firstKiller
                                 || quietMove == _secondKiller
                                 || quietMove == _counterMove
                                 || (_ttMoveGenerated && (ShortMove)quietMove == _ttMove)
-                                || (_isInCheck && !IsEvasion(quietMove)))
+                                || (_isInCheck && !IsEvasion(quietMove, position)))
                             {
                                 continue;
                             }
@@ -250,10 +259,20 @@ internal ref struct MovePicker
                             _moves[_count++] = quietMove;
                         }
 
-                        for (int i = 0; i < _count; ++i)
+                        var localMoves = _moves;
+                        var localMoveScores = _moveScores;
+                        var localCount = _count;
+                        var localPly = _ply;
+                        var localOppositeSideAttacks = _oppositeSideAttacks;
+                        var ply1ContinuationHistory = engine.ContinuationHistoryForPreviousMove(localPly - 1);
+                        var ply2ContinuationHistory = engine.ContinuationHistoryForPreviousMove(localPly - 2);
+
+                        for (int i = 0; i < localCount; ++i)
                         {
-                            _moveScores[i] = _engine.ScoreQuietMove(_moves[i], _ply, _oppositeSideAttacks);
+                            localMoveScores[i] = engine.ScoreQuietMove(localMoves[i], localPly, localOppositeSideAttacks, ply1ContinuationHistory, ply2ContinuationHistory);
                         }
+
+                        PadScores();
 
                         break;
                     }
@@ -280,12 +299,12 @@ internal ref struct MovePicker
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private readonly bool IsValidQuietCandidate(Move move)
+    private readonly bool IsValidQuietCandidate(Move move, Position position)
     {
         return move != 0
             && !(_ttMoveGenerated && (ShortMove)move == _ttMove)
-            && MoveGenerator.IsPseudoLegal(_position, move, _oppositeSideAttacks)
-            && (!_isInCheck || IsEvasion(move));
+            && MoveGenerator.IsPseudoLegal(position, move, _oppositeSideAttacks)
+            && (!_isInCheck || IsEvasion(move, position));
     }
 
     /// <summary>
@@ -294,7 +313,7 @@ internal ref struct MovePicker
     /// Only meant to be used when <see cref="_isInCheck"/> is true
     /// </summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private readonly bool IsEvasion(Move move)
+    private readonly bool IsEvasion(Move move, Position position)
     {
         if (move.Piece() == _oppositeSideKing)
         {
@@ -309,14 +328,14 @@ internal ref struct MovePicker
         var targetSquare = move.TargetSquare();
 
         return _evasionTargets.GetBit(targetSquare)
-            || (move.IsEnPassant() && targetSquare - (+8 - ((int)_position.Side * 16)) == _checkerSquare);   // Captured pawn is the checker, which isn't in the target square
+            || (move.IsEnPassant() && targetSquare - (+8 - ((int)position.Side * 16)) == _checkerSquare);   // Captured pawn is the checker, which isn't in the target square
     }
 
     /// <summary>
-    /// Removes non-evasions (<see cref="IsEvasion(Move)"/>) from the first <paramref name="count"/> moves in _moves, keeping the order.
+    /// Removes non-evasions (<see cref="IsEvasion(Move, Position)"/>) from the first <paramref name="count"/> moves in _moves, keeping the order.
     /// </summary>
     /// <returns>New effective size of _moves</returns>
-    private readonly int RemoveNonEvasions(int count)
+    private readonly int RemoveNonEvasions(int count, Position position)
     {
         var kept = 0;
 
@@ -324,7 +343,7 @@ internal ref struct MovePicker
         {
             var move = _moves[i];
 
-            if (IsEvasion(move))
+            if (IsEvasion(move, position))
             {
                 _moves[kept++] = move;
             }
@@ -335,27 +354,29 @@ internal ref struct MovePicker
 
     private bool TrySelectNext(int minScore, out Move move, out int score)
     {
-        ref var movesRef = ref MemoryMarshal.GetReference(_moves);
-        ref var scoresRef = ref MemoryMarshal.GetReference(_moveScores);
+        ref var movesRef = ref *_moves;
+        ref var scoresRef = ref *_moveScores;
 
-        while (_index < _count)
+        var count = _count;
+
+        while (_index < count)
         {
             var moveIndex = _index;
 
             // Incremental move sorting, inspired by https://github.com/jw1912/Chess-Challenge and suggested by toanth
             // There's no need to sort all the moves since most of them don't get checked anyway
             // So just find the first unsearched one with the best score and try it
-            for (int j = moveIndex + 1; j < _count; j++)
+            var bestIndex = IndexOfFirstMax(new ReadOnlySpan<int>(_moveScores, _bufferLength), moveIndex, count);
+
+            // Swap only once, at the end: perf improvement over original implementation
+            if (bestIndex != moveIndex)
             {
                 ref var moveI = ref Unsafe.Add(ref movesRef, moveIndex);
-                ref var moveJ = ref Unsafe.Add(ref movesRef, j);
+                ref var moveJ = ref Unsafe.Add(ref movesRef, bestIndex);
                 ref var scoreI = ref Unsafe.Add(ref scoresRef, moveIndex);
-                ref var scoreJ = ref Unsafe.Add(ref scoresRef, j);
+                ref var scoreB = ref Unsafe.Add(ref scoresRef, bestIndex);
 
-                if (scoreJ > scoreI)
-                {
-                    (scoreI, scoreJ, moveI, moveJ) = (scoreJ, scoreI, moveJ, moveI);
-                }
+                (scoreI, scoreB, moveI, moveJ) = (scoreB, scoreI, moveJ, moveI);
             }
 
             // We save this move for the next stage where .TrySelectNext() is used (bad captures), which will continue from this _index
@@ -385,5 +406,98 @@ internal ref struct MovePicker
         score = default;
 
         return false;
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private readonly void PadScores()
+    {
+        if (Vector128.IsHardwareAccelerated)
+        {
+            Debug.Assert(_count + Vector128<int>.Count <= _bufferLength);
+
+            Vector128.Create(int.MinValue).Store(_moveScores + _count);
+        }
+    }
+
+    /// <summary>
+    /// Index of the first highest score in [<paramref name="start"/>, <paramref name="count"/>), using Vector128 when it's hardware accelerated.
+    /// The vectorized path reads up to (<see cref="Vector128{T}.Count"/> - 1) scores after <paramref name="count"/>,
+    /// which are expected to be <see cref="int.MinValue"/> to never be chosen a highest score (see <see cref="PadScores"/>)
+    /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal static int IndexOfFirstMax(ReadOnlySpan<int> scores, int start, int count)
+    {
+        if (Vector128.IsHardwareAccelerated)
+        {
+            return IndexOfFirstMaxVector128(scores, start, count);
+        }
+
+        return IndexOfFirstMaxScalar(scores, start, count);
+    }
+
+    /// <summary>
+    /// <see cref="IndexOfFirstMax"/> using <see cref="Vector128{T}"/>: reads up to (<see cref="Vector128{T}.Count"/> - 1) scores after <paramref name="count"/>.
+    /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal static int IndexOfFirstMaxVector128(ReadOnlySpan<int> scores, int start, int count)
+    {
+        Debug.Assert(start >= 0 && start < count);
+        Debug.Assert(count + Vector128<int>.Count - 1 <= scores.Length);
+        Debug.Assert(!scores.Slice(count, Vector128<int>.Count - 1).ContainsAnyExcept(int.MinValue), "Missing padding");
+
+        ref var scoresRef = ref MemoryMarshal.GetReference(scores);
+
+        // Find the highest score in each lane
+        var max = Vector128.LoadUnsafe(ref scoresRef, (nuint)start);
+        for (int i = start + Vector128<int>.Count; i < count; i += Vector128<int>.Count)
+        {
+            max = Vector128.Max(max, Vector128.LoadUnsafe(ref scoresRef, (nuint)i));
+        }
+
+        // Copy the single highest score among all 4 lanes to all of them
+        max = Vector128.Max(max, Vector128.Shuffle(max, Vector128.Create(2, 3, 0, 1)));
+        max = Vector128.Max(max, Vector128.Shuffle(max, Vector128.Create(1, 0, 3, 2)));
+
+        // Find the (first) index of the highest score
+        var index = start;
+        while (true)
+        {
+            var matches = Vector128.Equals(Vector128.LoadUnsafe(ref scoresRef, (nuint)index), max).ExtractMostSignificantBits();
+
+            if (matches != 0)
+            {
+                return index
+                    + BitOperations.TrailingZeroCount(matches); // Lane that contained the highest score
+            }
+
+            index += Vector128<int>.Count;
+        }
+    }
+
+    /// <summary>
+    /// Scalar implementation for <see cref="IndexOfFirstMax"/>: doesn't read anything after <paramref name="count"/>
+    /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal static int IndexOfFirstMaxScalar(ReadOnlySpan<int> scores, int start, int count)
+    {
+        Debug.Assert(start >= 0 && start < count);
+
+        ref var scoresRef = ref MemoryMarshal.GetReference(scores);
+
+        var bestIndex = start;
+        var bestScore = Unsafe.Add(ref scoresRef, start);
+
+        for (int i = start + 1; i < count; ++i)
+        {
+            var score = Unsafe.Add(ref scoresRef, i);
+
+            if (score > bestScore)
+            {
+                bestScore = score;
+                bestIndex = i;
+            }
+        }
+
+        return bestIndex;
     }
 }
