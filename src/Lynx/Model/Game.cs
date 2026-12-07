@@ -296,7 +296,7 @@ public sealed class Game : IDisposable
     /// Implementation inspired by Stockfish, Stormphrax and Viridithas
     /// </summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public bool HasUpcomingRepetition()
+    public unsafe bool HasUpcomingRepetition()
     {
         var end = Math.Min(HalfMovesWithoutCaptureOrPawnMove, _positionHashHistoryPointer - 1 - _lastNullMoveHashHistoryPointer);
 
@@ -325,7 +325,7 @@ public sealed class Game : IDisposable
             }
 
             if (Cuckoo.TryGetMove(originalKey ^ previous, out var from, out var to)
-                && (occupancy & Attacks.RaysBetween[from][to]).Empty())
+                && (occupancy & Attacks.RaysBetween(from, to)).Empty())
             {
                 return true;
             }
