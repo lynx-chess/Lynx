@@ -439,6 +439,16 @@ public sealed class Game : IDisposable
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public ulong[] CopyPositionHashHistory() => _positionHashHistory[.._positionHashHistoryPointer];
 
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public int NextHalfMovesWithoutCaptureOrPawnMove(Move move)
+    {
+        var piece = move.Piece();
+
+        return (move.CapturedPiece() != (int)Piece.None || piece == (int)Piece.P || piece == (int)Piece.p)
+            ? 0
+            : HalfMovesWithoutCaptureOrPawnMove + 1;
+    }
+
     internal void ClearPositionHashHistory() => _positionHashHistoryPointer = 0;
 
     private void Dispose(bool disposing)

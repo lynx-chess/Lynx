@@ -492,11 +492,7 @@ public sealed partial class Engine
                 continue;
             }
 
-            var nextHalfMovesCounter = (isCapture || piece == (int)Piece.P || piece == (int)Piece.p)
-                ? 0
-                : Game.HalfMovesWithoutCaptureOrPawnMove + 1;
-
-            _tt.PrefetchTTEntry(position, nextHalfMovesCounter);
+            _tt.PrefetchTTEntry(position, Game.NextHalfMovesWithoutCaptureOrPawnMove(move));
             PrefetchPawnEvalEntry(position);
 
             int singularDepthExtensions = 0;
@@ -997,6 +993,9 @@ public sealed partial class Engine
                 position.UnmakeMove(move, gameState);
                 continue;
             }
+
+            _tt.PrefetchTTEntry(position, Game.NextHalfMovesWithoutCaptureOrPawnMove(move));
+            PrefetchPawnEvalEntry(position);
 
             ++_nodes;
             Unsafe.Add(ref visitedMovesRef, visitedMovesCounter) = move;
