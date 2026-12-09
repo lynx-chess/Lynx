@@ -5,14 +5,15 @@
 # Usage: stack-needed.sh <path to Lynx.Cli> [FEN]
 #
 # Default position (also uci-session.sh's deep recursion test): locked pawns, so only the kings can move and neither can cross. Single-threaded, its depth 128 search
-# reaches seldepth 99 in ~5 M nodes (deterministic). That's as deep as lines with only king moves get, since the 50-move rule ends them at ply 100.
-# Out of ~2,000 positions tried (every placement of the kings, with and without spare pawns behind the barrier), Ka1/ka8 reached 76.
-# Spare pawns let a few lines go past 100 (105 at most), but only in the last iterations, so a small search change can lose them.
+# reaches seldepth 99 in ~1.7 M nodes (deterministic). That's as deep as lines with only king moves get, since the 50-move rule ends them at ply 100.
+# Upcoming repetition detection (cuckoo) cuts most king shuffles short. Of the 1,152 placements of the kings behind both barriers (pawns on the a/c/e/g or b/d/f/h files),
+# this is the only one that still reaches 99, and only from depth 123, so a search change can lose it. 8 reach 90, the median is 67 (before cuckoo, 92 reached 99).
+# Balanced spare pawns behind the barrier don't help (93 at most), and trapped bishops make the search explode.
 
 set -e   # Same as GitHub's default `run` shell (bash -e)
 
 engine=${1:?Usage: stack-needed.sh <path to Lynx.Cli> [FEN]}
-fen=${2:-8/8/6k1/p1p1p1p1/P1P1P1P1/8/2K5/8 w - - 0 1}
+fen=${2:-8/8/6k1/1p1p1p1p/1P1P1P1P/8/8/5K2 w - - 0 1}
 
 deep() { # <stack KB>: prints the deepest seldepth of a depth 128 search, fails if the engine crashes
   ( ulimit -c 0; ulimit -s "$1"
