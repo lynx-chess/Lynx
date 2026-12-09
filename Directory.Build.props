@@ -11,6 +11,16 @@
     <!--<DefineConstants>MULTITHREAD_DEBUG</DefineConstants>-->
   </PropertyGroup>
 
+  <!-- ppc64le and s390x run on Mono, which doesn't support runtime async -->
+  <PropertyGroup>
+    <LynxUsesMono Condition="'$(RuntimeIdentifier)' == 'linux-ppc64le' OR '$(RuntimeIdentifier)' == 'linux-s390x'">true</LynxUsesMono>
+    <LynxUsesMono Condition="'$(RuntimeIdentifier)' == '' AND ('$([System.Runtime.InteropServices.RuntimeInformation]::OSArchitecture)' == 'Ppc64le' OR '$([System.Runtime.InteropServices.RuntimeInformation]::OSArchitecture)' == 'S390x')">true</LynxUsesMono>
+  </PropertyGroup>
+
+  <PropertyGroup Condition="'$(LynxUsesMono)' == 'true'">
+    <Features>runtime-async=off</Features>
+  </PropertyGroup>
+
   <ItemGroup>
     <Using Include="System.Int32" Alias="Move" />
     <Using Include="System.Int16" Alias="ShortMove" />
