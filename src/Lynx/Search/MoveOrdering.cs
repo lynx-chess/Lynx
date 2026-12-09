@@ -106,11 +106,13 @@ public sealed partial class Engine
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    internal unsafe int ScoreQuietMove(Move move, int ply, Bitboard oppositeSideAttacks, short* ply1ContinuationHistory, short* ply2ContinuationHistory)
+    internal unsafe int ScoreQuietMove(Move move, int ply, Bitboard oppositeSideAttacks, short* ply1ContinuationHistory, short* ply2ContinuationHistory, in LesserAttackers lesserAttackers)
     {
-        var score = BaseMoveScore + QuietHistoryEntry(move, oppositeSideAttacks);
+        var score = BaseMoveScore
+            + QuietHistoryEntry(move, oppositeSideAttacks)
+            + lesserAttackers.Score(move);
 
-        if(ply >= 1)
+        if (ply >= 1)
         {
             var commonContHistIndex = ContinuationHistoryMoveIndex(move.Piece(), move.TargetSquare());
 
