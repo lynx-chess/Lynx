@@ -33,6 +33,9 @@ public class IsSquareAttacked_parallel_Benchmark : BaseBenchmark
 
     private readonly (Side Side, Bitboard[] PieceBitboards, Bitboard[] OccupancyBitboards)[] _positionArrays;
 
+    [BenchmarkCancellation]
+    public CancellationToken CancellationToken { get; set; }
+
     public IsSquareAttacked_parallel_Benchmark()
     {
         _positionArrays = [.. _positions.Select(position => (position.Side, position.PieceBitboardsSpan().ToArray(), position.OccupancyBitboardsSpan().ToArray()))];
@@ -64,7 +67,7 @@ public class IsSquareAttacked_parallel_Benchmark : BaseBenchmark
         {
             for (int squareIndex = 0; squareIndex < 64; ++squareIndex)
             {
-                if (await WhenAllImpl.IsSquaredAttacked_WhenAll(squareIndex, side, pieceBitboards, occupancyBitboards))
+                if (await WhenAllImpl.IsSquaredAttacked_WhenAll(squareIndex, side, pieceBitboards, occupancyBitboards, CancellationToken))
                 {
                     b = true;
                 }
@@ -146,18 +149,18 @@ public class IsSquareAttacked_parallel_Benchmark : BaseBenchmark
 
     private static class WhenAllImpl
     {
-        public static async Task<bool> IsSquaredAttacked_WhenAll(int squareIndex, Side sideToMove, Bitboard[] piecePosition, Bitboard[] occupancy)
+        public static async Task<bool> IsSquaredAttacked_WhenAll(int squareIndex, Side sideToMove, Bitboard[] piecePosition, Bitboard[] occupancy, CancellationToken cancellationToken)
         {
             var offset = Utils.PieceOffset((int)sideToMove);
 
             var tasks = new Task<bool>[]
             {
-                    Task.Run(()=>IsSquareAttackedByPawns(squareIndex, sideToMove, offset, piecePosition)),
-                    Task.Run(()=>IsSquareAttackedByKnights(squareIndex, offset, piecePosition)),
-                    Task.Run(()=>IsSquareAttackedByBishops(squareIndex, offset, piecePosition, occupancy)),
-                    Task.Run(()=>IsSquareAttackedByRooks(squareIndex, offset, piecePosition, occupancy)),
-                    Task.Run(()=>IsSquareAttackedByQueens(squareIndex, offset, piecePosition, occupancy)),
-                    Task.Run(()=>IsSquareAttackedByKing(squareIndex, offset, piecePosition))
+                    Task.Run(() => IsSquareAttackedByPawns(squareIndex, sideToMove, offset, piecePosition), cancellationToken),
+                    Task.Run(() => IsSquareAttackedByKnights(squareIndex, offset, piecePosition), cancellationToken),
+                    Task.Run(() => IsSquareAttackedByBishops(squareIndex, offset, piecePosition, occupancy), cancellationToken),
+                    Task.Run(() => IsSquareAttackedByRooks(squareIndex, offset, piecePosition, occupancy), cancellationToken),
+                    Task.Run(() => IsSquareAttackedByQueens(squareIndex, offset, piecePosition, occupancy), cancellationToken),
+                    Task.Run(() => IsSquareAttackedByKing(squareIndex, offset, piecePosition), cancellationToken)
             };
 
             return (await Task.WhenAll(tasks)).Any(boolean => boolean);
@@ -210,12 +213,12 @@ public class IsSquareAttacked_parallel_Benchmark : BaseBenchmark
 
             var tasks = new List<Task<bool>>
                 {
-                    Task.Run(()=>IsSquareAttackedByPawns(squareIndex, sideToMove, offset, piecePosition), token),
-                    Task.Run(()=>IsSquareAttackedByKnights(squareIndex, offset, piecePosition), token),
-                    Task.Run(()=>IsSquareAttackedByBishops(squareIndex, offset, piecePosition, occupancy), token),
-                    Task.Run(()=>IsSquareAttackedByRooks(squareIndex, offset, piecePosition, occupancy), token),
-                    Task.Run(()=>IsSquareAttackedByQueens(squareIndex, offset, piecePosition, occupancy), token),
-                    Task.Run(()=>IsSquareAttackedByKing(squareIndex, offset, piecePosition), token)
+                    Task.Run(() => IsSquareAttackedByPawns(squareIndex, sideToMove, offset, piecePosition), token),
+                    Task.Run(() => IsSquareAttackedByKnights(squareIndex, offset, piecePosition), token),
+                    Task.Run(() => IsSquareAttackedByBishops(squareIndex, offset, piecePosition, occupancy), token),
+                    Task.Run(() => IsSquareAttackedByRooks(squareIndex, offset, piecePosition, occupancy), token),
+                    Task.Run(() => IsSquareAttackedByQueens(squareIndex, offset, piecePosition, occupancy), token),
+                    Task.Run(() => IsSquareAttackedByKing(squareIndex, offset, piecePosition), token)
                 };
 
             while (tasks.Count > 0)
