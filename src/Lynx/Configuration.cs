@@ -1,4 +1,5 @@
-﻿using System.Text.Json.Serialization;
+﻿using System.Runtime.CompilerServices;
+using System.Text.Json.Serialization;
 
 namespace Lynx;
 
@@ -157,7 +158,7 @@ public sealed class EngineSettings
     /// <summary>
     /// JIT compilation and optimizations happens during warmup.
     /// </summary>
-    public bool SkipWarmup { get; set; }
+    public bool SkipWarmup { get; set; } = !RuntimeFeature.IsDynamicCodeCompiled;
 
     public int WarmupBenchDepth { get; set; } = 6;
 
