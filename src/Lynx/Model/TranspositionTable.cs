@@ -102,11 +102,20 @@ public unsafe readonly struct TranspositionTable
 
             if (key == entry->Key)
             {
+                var score = entry->Score;
+                var nodeType = entry->Type;
+
+                // Don't trust entry->Type if score is NoScore, since writes aren't atomic
+                if (score == EvaluationConstants.NoScore)
+                {
+                    nodeType = NodeType.Unknown;
+                }
+
                 // We want to translate the checkmate position relative to the saved node to our root position from which we're searching
                 // If the recorded score is a checkmate in 3 and we are at depth 5, we want to read checkmate in 8
-                var recalculatedScore = RecalculateMateScores(entry->Score, ply);
+                var recalculatedScore = RecalculateMateScores(score, ply);
 
-                result = new TTProbeResult(recalculatedScore, entry->Move, entry->Type, entry->StaticEval, entry->Depth, entry->WasPv);
+                result = new TTProbeResult(recalculatedScore, entry->Move, nodeType, entry->StaticEval, entry->Depth, entry->WasPv);
 
                 return true;
             }
