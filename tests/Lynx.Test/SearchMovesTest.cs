@@ -515,7 +515,17 @@ public partial class SearchMovesTest : BaseTest
             // Searches must be over before the Searcher (and its TT) gets disposed, even if the test failed
             searcher.StopSearching();
             cts.Cancel();
-            _ = Task.WhenAny(run, Task.Delay(2_000)).GetAwaiter().GetResult();
+
+            try
+            {
+                run.WaitAsync(TimeSpan.FromSeconds(2)).GetAwaiter().GetResult();
+            }
+            catch (TimeoutException)
+            {
+            }
+            catch (OperationCanceledException)
+            {
+            }
         }
     }
 }

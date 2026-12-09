@@ -279,7 +279,15 @@ public class PonderTest
         {
             var endOfInput = Task.Run(_handler.HandleEndOfInput);
 
-            return await Task.WhenAny(endOfInput, Task.Delay(timeout)) == endOfInput;
+            try
+            {
+                await endOfInput.WaitAsync(timeout);
+                return true;
+            }
+            catch (TimeoutException)
+            {
+                return false;
+            }
         }
 
         /// <summary>
@@ -315,7 +323,17 @@ public class PonderTest
                 // Searches must be over before the Searcher (and its TT) gets disposed, even if the test failed
                 _searcher.StopSearching();
                 await _cts.CancelAsync();
-                await Task.WhenAny(_searcherTask, Task.Delay(2_000));
+
+                try
+                {
+                    await _searcherTask.WaitAsync(TimeSpan.FromSeconds(2));
+                }
+                catch (TimeoutException)
+                {
+                }
+                catch (OperationCanceledException)
+                {
+                }
 
                 _searcher.Dispose();
                 _cts.Dispose();
