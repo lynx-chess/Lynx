@@ -47,6 +47,7 @@ internal unsafe ref struct MovePicker
     private readonly Move* _moves;
     private readonly int* _moveScores;
     private readonly int _bufferLength;
+    private readonly Bitboard* _oppositeSideAttacksByPiece;
 
     private Stage _stage;
     private int _count;
@@ -58,6 +59,10 @@ internal unsafe ref struct MovePicker
 
     internal readonly Stage Stage => _stage;
 
+    /// <summary>
+    /// Quiet moves don't use <see cref="LesserAttackers"/> for ordering.
+    /// To be used when opposite side attacks aren't guaranteed to be available
+    /// </summary>
     public MovePicker(Position position, ShortMove ttMove, Bitboard oppositeSideAttacks, int ply, Move* moves, int* moveScores, int bufferLength, bool isInCheck, bool capturesOnly)
     {
         Debug.Assert(!(capturesOnly && isInCheck));
@@ -94,6 +99,15 @@ internal unsafe ref struct MovePicker
                 _evasionTargets = checkers | Attacks.RaysBetween(_oppositeSideKingSquare, _checkerSquare);
             }
         }
+    }
+
+    /// <summary>
+    /// Quiet moves use <see cref="LesserAttackers"/> for ordering
+    /// </summary>
+    public MovePicker(Position position, ShortMove ttMove, Bitboard oppositeSideAttacks, Bitboard* oppositeSideAttacksByPiece, int ply, Move* moves, int* moveScores, int bufferLength, bool isInCheck, bool capturesOnly)
+        : this(position, ttMove, oppositeSideAttacks, ply, moves, moveScores, bufferLength, isInCheck, capturesOnly)
+    {
+        _oppositeSideAttacksByPiece = oppositeSideAttacksByPiece;
     }
 
     public bool TryGetNext(Engine engine, Position position, out Move move, out int score)
@@ -261,9 +275,21 @@ internal unsafe ref struct MovePicker
                             _moves[_count++] = quietMove;
                         }
 
-                        for (int i = 0; i < _count; ++i)
+                        var localMoves = _moves;
+                        var localMoveScores = _moveScores;
+                        var localCount = _count;
+                        var localPly = _ply;
+                        var localOppositeSideAttacks = _oppositeSideAttacks;
+                        var ply1ContinuationHistory = engine.ContinuationHistoryForPreviousMove(localPly - 1);
+                        var ply2ContinuationHistory = engine.ContinuationHistoryForPreviousMove(localPly - 2);
+
+                        LesserAttackers lesserAttackers = _oppositeSideAttacksByPiece is null
+                            ? default
+                            : new LesserAttackers(_oppositeSideAttacksByPiece);
+
+                        for (int i = 0; i < localCount; ++i)
                         {
-                            _moveScores[i] = engine.ScoreQuietMove(_moves[i], _ply, _oppositeSideAttacks);
+                            localMoveScores[i] = engine.ScoreQuietMove(localMoves[i], localPly, localOppositeSideAttacks, ply1ContinuationHistory, ply2ContinuationHistory, in lesserAttackers);
                         }
 
                         PadScores();

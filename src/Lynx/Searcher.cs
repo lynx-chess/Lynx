@@ -488,7 +488,7 @@ public sealed class Searcher : IDisposable
         var totalNodes = finalSearchResult?.Nodes ?? 0;
         var finalTime = finalSearchResult?.Time ?? 0;
 
-#pragma warning disable MA0079 // Forward the CancellationToken using .WithCancellation()
+#pragma warning disable MA0079, S9426 // Forward the CancellationToken using .WithCancellation()
         await foreach (var task in Task.WhenEach(tasks))
         {
             var extraResult = await task;
@@ -575,7 +575,7 @@ public sealed class Searcher : IDisposable
                 }
             }
         }
-#pragma warning restore MA0079 // Forward the CancellationToken using .WithCancellation()
+#pragma warning restore MA0079, S9426 // Forward the CancellationToken using .WithCancellation()
 
         if (finalSearchResult is not null)
         {
@@ -1079,6 +1079,7 @@ public sealed class Searcher : IDisposable
         _ = MoveGenerator.Init();
         _ = GoCommand.Init();
         _ = MoveExtensions.UCIString(0);
+        _ = Cuckoo.Count;
     }
 
     private static void ForceGCCollection()
