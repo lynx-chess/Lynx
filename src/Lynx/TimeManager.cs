@@ -202,7 +202,6 @@ public static class TimeManager
     /// Moves 479-489: 40 40 40 40 40 40 40 40 40 40 40 40 40 42 42 42 42 42 42 42
     /// </summary>
     /// <param name="expectedMovesLeft"></param>
-    /// <returns></returns>
     private static int MovesDivisor(int expectedMovesLeft)
     {
         return (int)(expectedMovesLeft * Configuration.EngineSettings.MoveDivisor);

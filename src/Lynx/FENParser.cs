@@ -511,7 +511,6 @@ public static class FENParser
         /// <summary>
         /// Fast alternative to Enum.TryParse
         /// </summary>
-        /// <returns></returns>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         static bool TryParseEnPassantSquare(ReadOnlySpan<char> enPassantSpan, out BoardSquare square)
         {
