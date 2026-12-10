@@ -137,6 +137,9 @@ public partial class Engine
         "6q1/8/2q5/5NK1/8/8/4p3/4k3 w - - 6 89",
         "8/8/7p/1BKQk3/8/8/7P/8 b - - 2 64",
 
+        "8/8/6k1/p1p1p1p1/P1P1P1P1/8/2K5/8 w - - 0 1",      // High shuffling position
+        "8/8/6k1/1p1p1p1p/1P1P1P1P/8/8/5K2 w - - 0 1",      // High shuffling position
+
         "rn2k1r1/ppp1pp1p/3p2p1/5bn1/P7/2N2B2/1PPPPP2/2BNK1RR w Kq - 4 11",    // X-FEN sample position
     ];
 
@@ -158,6 +161,8 @@ public partial class Engine
 
             AdjustPosition($"position fen {fen}");
             stopwatch.Restart();
+
+            _tt.BumpAge();
 
             var goCommand = new GoCommand($"go depth {depth}");
             var result = BestMove(goCommand);

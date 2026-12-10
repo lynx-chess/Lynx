@@ -25,7 +25,7 @@ public static class EvaluationConstants
     public const int MaxPhase = 24;
 
     /// <summary>
-    /// 2 x <see cref="Constants.AbsoluteMaxDepth"/> x <see cref="Constants.MaxNumberOfPseudolegalMovesInAPosition"/>
+    /// 2 x (<see cref="Configuration.EngineSettings.MaxDepth"/> + <see cref="Constants.ArrayDepthMargin"/>) x <see cref="Constants.MaxNumberOfPseudolegalMovesInAPosition"/>
     /// </summary>
     public static readonly int[][][] LMRReductions = new int[2][][];
 
@@ -40,7 +40,7 @@ public static class EvaluationConstants
 
     public const int CorrHistScaleFactor = 100;
 
-    static EvaluationConstants()
+    static unsafe EvaluationConstants()
     {
         var quietReductions = LMRReductions[0] = new int[Configuration.EngineSettings.MaxDepth + Constants.ArrayDepthMargin][];
         var noisyReductions = LMRReductions[1] = new int[Configuration.EngineSettings.MaxDepth + Constants.ArrayDepthMargin][];
@@ -145,6 +145,11 @@ public static class EvaluationConstants
     public const int MinEval = -32_000;    // -CheckMateBaseEvaluation - (Constants.AbsoluteMaxDepth + 45) * 10;
 
     /// <summary>
+    /// Eval when the game is unavoidably drawn (threefold repetition, 50-move rule, insufficient material, etc.)
+    /// </summary>
+    public const int DrawScore = 0;
+
+    /// <summary>
     /// Minimum evaluation for a position to be White checkmate
     /// </summary>
     public const int PositiveCheckmateDetectionLimit = 26_000; // CheckMateBaseEvaluation - (Constants.AbsoluteMaxDepth + 45) * 10;
@@ -196,7 +201,7 @@ public static class EvaluationConstants
 
     public const int GoodCaptureMoveBaseScoreValue = 1_048_576;
 
-    public const int GoodCaptureMoveCutoff = EvaluationConstants.FirstKillerMoveValue;
+    public const int GoodCaptureMoveCutoff = FirstKillerMoveValue;
 
     public const int FirstKillerMoveValue = 524_288;
 
@@ -215,6 +220,21 @@ public static class EvaluationConstants
     /// Negative offset to ensure history move scores don't reach other move ordering values
     /// </summary>
     public const int BaseMoveScore = int.MinValue / 2;
+
+    /// <summary>
+    /// Ordering malus for knights and bishops attacked by pawns
+    /// </summary>
+    public const int LesserAttackerMinorScore = 4_096;
+
+    /// <summary>
+    /// Ordering malus for rooks attacked by pawns, knights or bishops
+    /// </summary>
+    public const int LesserAttackerRookScore = 7_168;
+
+    /// <summary>
+    /// Ordering malus for queens attacked by pawns, knights, bishops or rooks
+    /// </summary>
+    public const int LesserAttackerQueenScore = 14_336;
 
     #endregion
 

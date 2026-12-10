@@ -106,7 +106,7 @@ public class IsSquareAttacked_PassBitboard_Benchmark : BaseBenchmark
         {
             for (int squareIndex = 0; squareIndex < 64; ++squareIndex)
             {
-                if (Attacks_PassingArray.IsSquareAttacked(squareIndex, position.Side, position.PieceBitboards, position.OccupancyBitboards))
+                if (Attacks_PassingArray.IsSquareAttacked(squareIndex, position.Side, position.PieceBitboardsSpan(), position.OccupancyBitboardsSpan()))
                 {
                     b = true;
                 }
@@ -124,7 +124,7 @@ public class IsSquareAttacked_PassBitboard_Benchmark : BaseBenchmark
         {
             for (int squareIndex = 0; squareIndex < 64; ++squareIndex)
             {
-                if (Attacks_PassBitboard.IsSquareAttacked(squareIndex, position.Side, position.PieceBitboards, position.OccupancyBitboards))
+                if (Attacks_PassBitboard.IsSquareAttacked(squareIndex, position.Side, position.PieceBitboardsSpan(), position.OccupancyBitboardsSpan()))
                 {
                     b = true;
                 }
@@ -173,7 +173,7 @@ public class IsSquareInCheck_PassBitboard_Benchmark : BaseBenchmark
         {
             for (int squareIndex = 0; squareIndex < 64; ++squareIndex)
             {
-                if (Attacks_PassingArray.IsSquareInCheck(squareIndex, position.Side, position.PieceBitboards, position.OccupancyBitboards))
+                if (Attacks_PassingArray.IsSquareInCheck(squareIndex, position.Side, position.PieceBitboardsSpan(), position.OccupancyBitboardsSpan()))
                 {
                     b = true;
                 }
@@ -191,7 +191,7 @@ public class IsSquareInCheck_PassBitboard_Benchmark : BaseBenchmark
         {
             for (int squareIndex = 0; squareIndex < 64; ++squareIndex)
             {
-                if (Attacks_PassBitboard.IsSquareInCheck(squareIndex, position.Side, position.PieceBitboards, position.OccupancyBitboards))
+                if (Attacks_PassBitboard.IsSquareInCheck(squareIndex, position.Side, position.PieceBitboardsSpan(), position.OccupancyBitboardsSpan()))
                 {
                     b = true;
                 }
@@ -220,10 +220,10 @@ public class IsSquareInCheck_PassBitboard_Benchmark : BaseBenchmark
     }
 }
 
-file static class Attacks_PassingArray
+file static unsafe class Attacks_PassingArray
 {
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static bool IsSquareAttacked(int squareIndex, Side sideToMove, Bitboard[] piecePosition, Bitboard[] occupancy)
+    public static bool IsSquareAttacked(int squareIndex, Side sideToMove, ReadOnlySpan<Bitboard> piecePosition, ReadOnlySpan<Bitboard> occupancy)
     {
         Utils.Assert(sideToMove != Side.Both);
 
@@ -241,7 +241,7 @@ file static class Attacks_PassingArray
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static bool IsSquareInCheck(int squareIndex, Side sideToMove, Bitboard[] piecePosition, Bitboard[] occupancy)
+    public static bool IsSquareInCheck(int squareIndex, Side sideToMove, ReadOnlySpan<Bitboard> piecePosition, ReadOnlySpan<Bitboard> occupancy)
     {
         Utils.Assert(sideToMove != Side.Both);
 
@@ -258,51 +258,51 @@ file static class Attacks_PassingArray
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private static bool IsSquareAttackedByPawns(int squareIndex, int sideToMove, int offset, Bitboard[] pieces)
+    private static bool IsSquareAttackedByPawns(int squareIndex, int sideToMove, int offset, ReadOnlySpan<Bitboard> pieces)
     {
         var oppositeColorIndex = sideToMove ^ 1;
 
-        return (Attacks.PawnAttacks[oppositeColorIndex][squareIndex] & pieces[offset]) != default;
+        return (Attacks.PawnAttacks(oppositeColorIndex, squareIndex) & pieces[offset]) != default;
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private static bool IsSquareAttackedByKnights(int squareIndex, int offset, Bitboard[] piecePosition)
+    private static bool IsSquareAttackedByKnights(int squareIndex, int offset, ReadOnlySpan<Bitboard> piecePosition)
     {
         return (Attacks.KnightAttacks[squareIndex] & piecePosition[(int)Piece.N + offset]) != default;
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private static bool IsSquareAttackedByKing(int squareIndex, int offset, Bitboard[] piecePosition)
+    private static bool IsSquareAttackedByKing(int squareIndex, int offset, ReadOnlySpan<Bitboard> piecePosition)
     {
         return (Attacks.KingAttacks[squareIndex] & piecePosition[(int)Piece.K + offset]) != default;
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private static bool IsSquareAttackedByBishops(int squareIndex, int offset, Bitboard[] piecePosition, Bitboard[] occupancy, out Bitboard bishopAttacks)
+    private static bool IsSquareAttackedByBishops(int squareIndex, int offset, ReadOnlySpan<Bitboard> piecePosition, ReadOnlySpan<Bitboard> occupancy, out Bitboard bishopAttacks)
     {
         bishopAttacks = Attacks.BishopAttacks(squareIndex, occupancy[(int)Side.Both]);
         return (bishopAttacks & piecePosition[(int)Piece.B + offset]) != default;
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private static bool IsSquareAttackedByRooks(int squareIndex, int offset, Bitboard[] piecePosition, Bitboard[] occupancy, out Bitboard rookAttacks)
+    private static bool IsSquareAttackedByRooks(int squareIndex, int offset, ReadOnlySpan<Bitboard> piecePosition, ReadOnlySpan<Bitboard> occupancy, out Bitboard rookAttacks)
     {
         rookAttacks = Attacks.RookAttacks(squareIndex, occupancy[(int)Side.Both]);
         return (rookAttacks & piecePosition[(int)Piece.R + offset]) != default;
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private static bool IsSquareAttackedByQueens(int offset, Bitboard bishopAttacks, Bitboard rookAttacks, Bitboard[] piecePosition)
+    private static bool IsSquareAttackedByQueens(int offset, Bitboard bishopAttacks, Bitboard rookAttacks, ReadOnlySpan<Bitboard> piecePosition)
     {
         var queenAttacks = Attacks.QueenAttacks(rookAttacks, bishopAttacks);
         return (queenAttacks & piecePosition[(int)Piece.Q + offset]) != default;
     }
 }
 
-file static class Attacks_PassBitboard
+file static unsafe class Attacks_PassBitboard
 {
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static bool IsSquareAttacked(int squareIndex, Side sideToMove, Bitboard[] piecePosition, Bitboard[] occupancy)
+    public static bool IsSquareAttacked(int squareIndex, Side sideToMove, ReadOnlySpan<Bitboard> piecePosition, ReadOnlySpan<Bitboard> occupancy)
     {
         Utils.Assert(sideToMove != Side.Both);
 
@@ -321,7 +321,7 @@ file static class Attacks_PassBitboard
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static bool IsSquareInCheck(int squareIndex, Side sideToMove, Bitboard[] piecePosition, Bitboard[] occupancy)
+    public static bool IsSquareInCheck(int squareIndex, Side sideToMove, ReadOnlySpan<Bitboard> piecePosition, ReadOnlySpan<Bitboard> occupancy)
     {
         Utils.Assert(sideToMove != Side.Both);
 
@@ -343,7 +343,7 @@ file static class Attacks_PassBitboard
     {
         var oppositeColorIndex = sideToMove ^ 1;
 
-        return (Attacks.PawnAttacks[oppositeColorIndex][squareIndex] & pawnBitboard) != default;
+        return (Attacks.PawnAttacks(oppositeColorIndex, squareIndex) & pawnBitboard) != default;
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]

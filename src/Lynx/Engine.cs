@@ -1,7 +1,6 @@
 using Lynx.Model;
 using Lynx.UCI.Commands.GUI;
 using NLog;
-using System.Runtime.CompilerServices;
 using System.Threading.Channels;
 
 namespace Lynx;
@@ -75,20 +74,20 @@ public sealed partial class Engine : IDisposable
             Array.Clear(_moveNodeCount[i]);
         }
 
-        Array.Clear(_pieceToQuietHistory);
-        Array.Clear(_butterflyQuietHistory);
-        Array.Clear(_captureHistory);
-        Array.Clear(_continuationHistory);
-        Array.Clear(_counterMoves);
+        _pieceToQuietHistory.Clear();
+        _butterflyQuietHistory.Clear();
+        _captureHistory.Clear();
+        _continuationHistory.Clear();
+        _counterMoves.Clear();
 
         Array.Clear(_pawnEvalTable);
 
-        Array.Clear(_pawnCorrHistory);
-        Array.Clear(_nonPawnCorrHistory);
-        Array.Clear(_minorCorrHistory);
-        Array.Clear(_majorCorrHistory);
-        Array.Clear(_materialCorrHistory);
-        Array.Clear(_continuationCorrHistory);
+        _pawnCorrHistory.Clear();
+        _nonPawnCorrHistory.Clear();
+        _minorCorrHistory.Clear();
+        _majorCorrHistory.Clear();
+        _materialCorrHistory.Clear();
+        _continuationCorrHistory.Clear();
 
         // No need to clear killer move or pv table because they're cleared on every search (IDDFS)
     }
@@ -108,18 +107,64 @@ public sealed partial class Engine : IDisposable
         ResetEngine();
     }
 
-    [SkipLocalsInit]
     public void AdjustPosition(ReadOnlySpan<char> rawPositionCommand)
     {
         Game.ParsePositionCommand(rawPositionCommand);
     }
 
     /// <summary>
-    /// Uses <see cref="TimeManager.CalculateTimeManagement(Game, GoCommand)"/> internally
+    /// Extracts the actual legal moves to search among <see cref="GoCommand.SearchMoves"/> for the current position.
+    /// </summary>
+    public Move[] GetSearchMoves(GoCommand goCommand)
+    {
+        if (goCommand.SearchMoves.Length == 0)
+        {
+            return [];
+        }
+
+        Span<Move> pseudoLegalMoves = stackalloc Move[Constants.MaxNumberOfPseudolegalMovesInAPosition];
+        pseudoLegalMoves = MoveGenerator.GenerateAllMoves(Game.CurrentPosition, pseudoLegalMoves);
+
+        var searchMoves = new HashSet<Move>(goCommand.SearchMoves.Length);
+
+        foreach (var rawMove in goCommand.SearchMoves)
+        {
+            if (!MoveExtensions.TryParseFromUCIString(rawMove, pseudoLegalMoves, out var parsedMove))
+            {
+                _logger.Warn("searchmoves move {Move} is not a pseudolegal move for position {Position}, ignoring it", rawMove, Game.FEN);
+                continue;
+            }
+
+            var move = parsedMove.Value;
+            var gameState = Game.CurrentPosition.MakeMove(move);
+            var isLegal = Game.CurrentPosition.WasProduceByAValidMove();
+            Game.CurrentPosition.UnmakeMove(move, gameState);
+
+            if (!isLegal)
+            {
+                _logger.Warn("searchmoves move {Move} is not a legal move for position {Position}", rawMove, Game.FEN);
+                continue;
+            }
+
+            searchMoves.Add(move);
+        }
+
+        if (searchMoves.Count == 0)
+        {
+            _logger.Warn("searchmoves {Moves} doesn't contain any legal moves for position {Position}, performing a full search instead", string.Join(", ", goCommand.SearchMoves), Game.FEN);
+
+            return [];
+        }
+
+        return [.. searchMoves];
+    }
+
+    /// <summary>
+    /// Uses <see cref="TimeManager.CalculateTimeManagement(Game, GoCommand, Move[])"/> internally
     /// </summary>
     public SearchResult BestMove(GoCommand goCommand)
     {
-        var searchConstraints = TimeManager.CalculateTimeManagement(Game, goCommand);
+        var searchConstraints = TimeManager.CalculateTimeManagement(Game, goCommand, GetSearchMoves(goCommand));
 
         return BestMove(in searchConstraints, isPondering: false, CancellationToken.None, CancellationToken.None);
     }

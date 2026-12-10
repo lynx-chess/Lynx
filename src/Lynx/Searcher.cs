@@ -18,7 +18,7 @@ public sealed class Searcher : IDisposable
     #region UCI go command state
 
     /// <summary>
-    /// This guards go command state (<see cref="_pendingGoCommands"/>, <see cref="_isProcessingGoCommand"/>, <see cref="_stopRequestedForPendingGo"/>, <see cref="_isPondering"/> and <see cref="_isPonderHit"/>)
+    /// This guards go command state (<see cref="_pendingGoCommands"/>, <see cref="_isProcessingGoCommand"/>, <see cref="_stopRequestedForPendingGo"/>, <see cref="_isPondering"/>, <see cref="_isPonderHit"/>, <see cref="_isInfinite"/> and <see cref="_isEndOfInput"/>)
     private readonly Lock _goCommandStateLock = new();
 
     /// <summary>
@@ -32,6 +32,8 @@ public sealed class Searcher : IDisposable
 
     private bool _isPondering;
     private bool _isPonderHit;
+    private bool _isInfinite;
+    private bool _isEndOfInput;
 
     #endregion
 
@@ -76,10 +78,6 @@ public sealed class Searcher : IDisposable
             Warmup();
         }
 #endif
-
-        // Even if we didn't have Warmup(), this .Clear() zeroes the otherwise lazily zero-ed memory (due to using GC.AllocateArray instead of AllocateUninitializedArray)
-        // It might help performance though due to preventing that zeroing from happening during search
-        // See https://stackoverflow.com/questions/2688466/why-mallocmemset-is-slower-than-calloc/2688522#2688522
         _tt.Clear();
 
         ForceGCCollection();
@@ -91,16 +89,24 @@ public sealed class Searcher : IDisposable
         {
             while (await _uciReader.WaitToReadAsync(cancellationToken) && !cancellationToken.IsCancellationRequested)
             {
-                try
+                if (_uciReader.TryRead(out var rawCommand))
                 {
-                    if (_uciReader.TryRead(out var rawCommand))
+                    try
                     {
-                        await OnGoCommand(new GoCommand(rawCommand));
+                        var goCommand = new GoCommand(rawCommand);
+
+                        BeginGoCommand(Configuration.EngineSettings.IsPonder && goCommand.Ponder, goCommand.Infinite);
+
+                        await OnGoCommand(goCommand);
                     }
-                }
-                catch (Exception e)
-                {
-                    _logger.Error(e, "Error trying to read/parse UCI command");
+                    catch (Exception e)
+                    {
+                        _logger.Error(e, "Error processing UCI go command");
+                    }
+                    finally
+                    {
+                        EndGoCommand();
+                    }
                 }
             }
         }
@@ -116,7 +122,7 @@ public sealed class Searcher : IDisposable
 
     public void PrintCurrentPosition() => _mainEngine.Game.CurrentPosition.Print(_mainEngine.Game.HalfMovesWithoutCaptureOrPawnMove, _mainEngine.Game.FullMoves);
 
-    private void BeginGoCommand(bool isPondering)
+    private void BeginGoCommand(bool isPondering, bool isInfinite)
     {
         // We lock the state to make sure not we don't process stop commands between go command being registed and its full processing here
         lock (_goCommandStateLock)
@@ -143,6 +149,7 @@ public sealed class Searcher : IDisposable
 #pragma warning restore S2952 // Classes should "Dispose" of members from the classes' own "Dispose" methods
 
             _isPondering = isPondering;
+            _isInfinite = isInfinite;
 
             if (!isPondering)
             {
@@ -165,6 +172,56 @@ public sealed class Searcher : IDisposable
                 // The search returns right away, with a 'bestmove' as every 'go' requires
                 _absoluteSearchCancellationTokenSource.Cancel();
             }
+
+            // Input is over, we either stop a go infinite/go ponder search or it'll run indefinitely
+            if (_isEndOfInput && (isPondering || isInfinite))
+            {
+                _absoluteSearchCancellationTokenSource.Cancel();
+            }
+        }
+    }
+
+    private void EndGoCommand()
+    {
+        lock (_goCommandStateLock)
+        {
+            _isProcessingGoCommand = false;
+
+            // Not necessarily consumed already if the search threw
+            _isPondering = false;
+            _isPonderHit = false;
+            _isInfinite = false;
+        }
+    }
+
+    /// <summary>
+    /// Meant to be invoked only by the listener thread
+    /// </summary>
+    public void WaitForSearchesAtEndOfInput()
+    {
+        lock (_goCommandStateLock)
+        {
+            _isEndOfInput = true;
+
+            // Input is over, we either stop a go infinite/go ponder search or it'll run indefinitely
+            if (_isProcessingGoCommand && (_isPondering || _isInfinite))
+            {
+                _absoluteSearchCancellationTokenSource.Cancel();
+            }
+        }
+
+        while (true)
+        {
+            lock (_goCommandStateLock)
+            {
+                if (_pendingGoCommands == 0 && !_isProcessingGoCommand)
+                {
+                    return;
+                }
+            }
+
+            // Blocking the listener thread is acceptable, since no more input will come
+            Thread.Sleep(10);
         }
     }
 
@@ -172,7 +229,8 @@ public sealed class Searcher : IDisposable
     {
         _firstRun = false;
 
-        BeginGoCommand(Configuration.EngineSettings.IsPonder && goCommand.Ponder);
+        // Originally before the search (instead of after) to prevent empty entries from competing in age vs depth 0 ones, altough that reason no longer applies
+        _tt.BumpAge();
 
         if (_searchThreadsCount == 1)
         {
@@ -181,15 +239,6 @@ public sealed class Searcher : IDisposable
         else
         {
             await MultiThreadedSearch(goCommand);
-        }
-
-        lock (_goCommandStateLock)
-        {
-            _isProcessingGoCommand = false;
-
-            // Not necessarily consumed already if the search threw
-            _isPondering = false;
-            _isPonderHit = false;
         }
     }
 
@@ -224,7 +273,7 @@ public sealed class Searcher : IDisposable
 
     private void SingleThreadedSearch(GoCommand goCommand)
     {
-        var searchConstraints = TimeManager.CalculateTimeManagement(_mainEngine.Game, goCommand);
+        var searchConstraints = TimeManager.CalculateTimeManagement(_mainEngine.Game, goCommand, _mainEngine.GetSearchMoves(goCommand));
         var isPondering = Configuration.EngineSettings.IsPonder && goCommand.Ponder;
 
         if (!isPondering)
@@ -316,14 +365,16 @@ public sealed class Searcher : IDisposable
         // Basic lazy SMP implementation
         // Extra engines run in "go infinite" mode and their purpose is to populate the TT
         // Not UCI output is produced by them nor their search results are taken into account
-        var extraEnginesSearchConstraints = SearchConstraints.InfiniteSearchConstraint;
+        var searchMoves = _mainEngine.GetSearchMoves(goCommand);
 
-        var searchConstraints = TimeManager.CalculateTimeManagement(_mainEngine.Game, goCommand);
+        var extraEnginesSearchConstraints = SearchConstraints.Infinite(searchMoves);
+
+        var searchConstraints = TimeManager.CalculateTimeManagement(_mainEngine.Game, goCommand, searchMoves);
         var isPondering = Configuration.EngineSettings.IsPonder && goCommand.Ponder;
 
         if (!isPondering)
         {
-            var finalSearchResult = MultithreadedSearch(searchConstraints, extraEnginesSearchConstraints);
+            await MultithreadedSearch(searchConstraints, extraEnginesSearchConstraints);
         }
         else
         {
@@ -437,7 +488,7 @@ public sealed class Searcher : IDisposable
         var totalNodes = finalSearchResult?.Nodes ?? 0;
         var finalTime = finalSearchResult?.Time ?? 0;
 
-#pragma warning disable MA0079 // Forward the CancellationToken using .WithCancellation()
+#pragma warning disable MA0079, S9426 // Forward the CancellationToken using .WithCancellation()
         await foreach (var task in Task.WhenEach(tasks))
         {
             var extraResult = await task;
@@ -524,7 +575,7 @@ public sealed class Searcher : IDisposable
                 }
             }
         }
-#pragma warning restore MA0079 // Forward the CancellationToken using .WithCancellation()
+#pragma warning restore MA0079, S9426 // Forward the CancellationToken using .WithCancellation()
 
         if (finalSearchResult is not null)
         {
@@ -698,9 +749,6 @@ public sealed class Searcher : IDisposable
                 _engineWriter.TryWrite($"info string Using only {_tt.SizeMBs} MB for TT (instead of {Configuration.EngineSettings.TranspositionTableSize} MB) due to an issue during allocation");
             }
 
-            // This .Clear() zeroes the otherwise lazily zero-ed memory (due to using GC.AllocateArray instead of AllocateUninitializedArray), but isn't functional
-            // It might impact performance though, due to preventing that zeroing from happening during search
-            // See https://stackoverflow.com/questions/2688466/why-mallocmemset-is-slower-than-calloc/2688522#2688522
             _tt.Clear();
 
 #pragma warning disable S2952 // Classes should "Dispose" of members from the classes' own "Dispose" methods
@@ -776,7 +824,7 @@ public sealed class Searcher : IDisposable
         using var engine = new Engine(-1, SilentChannelWriter<object>.Instance, in _tt);
 
         var maxAllowedEval = Configuration.EngineSettings.Datagen_GenFens_MaxEval;
-        var searchConstraints = new SearchConstraints(SearchConstraints.DefaultHardLimitTimeBound, SearchConstraints.DefaultSoftLimitTimeBound, Configuration.EngineSettings.Datagen_GenFens_Depth, SearchConstraints.DefaultMaxNodes);
+        var searchConstraints = new SearchConstraints(SearchConstraints.DefaultHardLimitTimeBound, SearchConstraints.DefaultSoftLimitTimeBound, Configuration.EngineSettings.Datagen_GenFens_Depth, SearchConstraints.DefaultMaxNodes, []);
 
         var rnd = new Random(genFensCommand.Seed);
 
@@ -803,6 +851,8 @@ public sealed class Searcher : IDisposable
             var startposFEN = GenerateDatagenStartpos(rnd, sourceFEN, randomMovesCount);
 
             engine.AdjustPosition($"position fen {startposFEN}");
+            _tt.BumpAge();
+
             var searchResult = engine.Search(in searchConstraints, isPondering: false, _absoluteSearchCancellationTokenSource.Token, CancellationToken.None);
 
             if (searchResult is null || Math.Abs(searchResult.Score) > maxAllowedEval)
@@ -1018,16 +1068,18 @@ public sealed class Searcher : IDisposable
         }
     }
 
-    private static void InitializeStaticClasses()
+    private static unsafe void InitializeStaticClasses()
     {
         _ = PVTable.Indexes[0];
         _ = Attacks.KingAttacks;
         _ = ZobristTable.SideHash();
         _ = Masks.IsolatedPawnMasks;
         _ = EvaluationConstants.HistoryBonus[1];
+        _ = SearchTablesPinned.HistoryBonus;
         _ = MoveGenerator.Init();
         _ = GoCommand.Init();
         _ = MoveExtensions.UCIString(0);
+        _ = Cuckoo.Count;
     }
 
     private static void ForceGCCollection()

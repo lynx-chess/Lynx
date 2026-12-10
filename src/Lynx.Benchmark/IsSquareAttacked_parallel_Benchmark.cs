@@ -31,6 +31,16 @@ public class IsSquareAttacked_parallel_Benchmark : BaseBenchmark
             new Position("r2q1rk1/ppp2ppp/2n1bn2/2b1p3/3pP3/3P1NPP/PPP1NPB1/R1BQ1RK1 b - - 0 9"),
         ];
 
+    private readonly (Side Side, Bitboard[] PieceBitboards, Bitboard[] OccupancyBitboards)[] _positionArrays;
+
+    [BenchmarkCancellation]
+    public CancellationToken CancellationToken { get; set; }
+
+    public IsSquareAttacked_parallel_Benchmark()
+    {
+        _positionArrays = [.. _positions.Select(position => (position.Side, position.PieceBitboardsSpan().ToArray(), position.OccupancyBitboardsSpan().ToArray()))];
+    }
+
     [Benchmark]
     public bool SingleThread()
     {
@@ -39,7 +49,7 @@ public class IsSquareAttacked_parallel_Benchmark : BaseBenchmark
         {
             for (int squareIndex = 0; squareIndex < 64; ++squareIndex)
             {
-                if (SingleThreadImpl.IsSquaredAttacked_ExternalMethods(squareIndex, position.Side, position.PieceBitboards, position.OccupancyBitboards))
+                if (SingleThreadImpl.IsSquaredAttacked_ExternalMethods(squareIndex, position.Side, position.PieceBitboardsSpan(), position.OccupancyBitboardsSpan()))
                 {
                     b = true;
                 }
@@ -53,11 +63,11 @@ public class IsSquareAttacked_parallel_Benchmark : BaseBenchmark
     public async Task<bool> WhenAll()
     {
         var b = false;
-        foreach (var position in _positions)
+        foreach (var (side, pieceBitboards, occupancyBitboards) in _positionArrays)
         {
             for (int squareIndex = 0; squareIndex < 64; ++squareIndex)
             {
-                if (await WhenAllImpl.IsSquaredAttacked_WhenAll(squareIndex, position.Side, position.PieceBitboards, position.OccupancyBitboards))
+                if (await WhenAllImpl.IsSquaredAttacked_WhenAll(squareIndex, side, pieceBitboards, occupancyBitboards, CancellationToken))
                 {
                     b = true;
                 }
@@ -71,11 +81,11 @@ public class IsSquareAttacked_parallel_Benchmark : BaseBenchmark
     public async Task<bool> WhenAny()
     {
         var b = false;
-        foreach (var position in _positions)
+        foreach (var (side, pieceBitboards, occupancyBitboards) in _positionArrays)
         {
             for (int squareIndex = 0; squareIndex < 64; ++squareIndex)
             {
-                if (await WhenAnyImpl.IsSquaredAttacked_WhenAny(squareIndex, position.Side, position.PieceBitboards, position.OccupancyBitboards))
+                if (await WhenAnyImpl.IsSquaredAttacked_WhenAny(squareIndex, side, pieceBitboards, occupancyBitboards))
                 {
                     b = true;
                 }
@@ -85,9 +95,9 @@ public class IsSquareAttacked_parallel_Benchmark : BaseBenchmark
         return b;
     }
 
-    private static class SingleThreadImpl
+    private static unsafe class SingleThreadImpl
     {
-        public static bool IsSquaredAttacked_ExternalMethods(int squareIndex, Side sideToMove, Bitboard[] piecePosition, Bitboard[] occupancy)
+        public static bool IsSquaredAttacked_ExternalMethods(int squareIndex, Side sideToMove, ReadOnlySpan<Bitboard> piecePosition, ReadOnlySpan<Bitboard> occupancy)
         {
             var offset = Utils.PieceOffset((int)sideToMove);
 
@@ -101,36 +111,36 @@ public class IsSquareAttacked_parallel_Benchmark : BaseBenchmark
                 || IsSquareAttackedByKing(squareIndex, offset, piecePosition);
         }
 
-        private static bool IsSquareAttackedByPawns(int squareIndex, Side sideToMove, int offset, Bitboard[] pieces)
+        private static bool IsSquareAttackedByPawns(int squareIndex, Side sideToMove, int offset, ReadOnlySpan<Bitboard> pieces)
         {
             var oppositeColorIndex = ((int)sideToMove + 1) % 2;
 
-            return (Attacks.PawnAttacks[oppositeColorIndex][squareIndex] & pieces[offset]) != default;
+            return (Attacks.PawnAttacks(oppositeColorIndex, squareIndex) & pieces[offset]) != default;
         }
 
-        private static bool IsSquareAttackedByKnights(int squareIndex, int offset, Bitboard[] piecePosition)
+        private static bool IsSquareAttackedByKnights(int squareIndex, int offset, ReadOnlySpan<Bitboard> piecePosition)
         {
             return (Attacks.KnightAttacks[squareIndex] & piecePosition[(int)Piece.N + offset]) != default;
         }
 
-        private static bool IsSquareAttackedByKing(int squareIndex, int offset, Bitboard[] piecePosition)
+        private static bool IsSquareAttackedByKing(int squareIndex, int offset, ReadOnlySpan<Bitboard> piecePosition)
         {
             return (Attacks.KingAttacks[squareIndex] & piecePosition[(int)Piece.K + offset]) != default;
         }
 
-        private static bool IsSquareAttackedByBishops(int squareIndex, int offset, Bitboard[] piecePosition, Bitboard[] occupancy, out Bitboard bishopAttacks)
+        private static bool IsSquareAttackedByBishops(int squareIndex, int offset, ReadOnlySpan<Bitboard> piecePosition, ReadOnlySpan<Bitboard> occupancy, out Bitboard bishopAttacks)
         {
             bishopAttacks = Attacks.BishopAttacks(squareIndex, occupancy[(int)Side.Both]);
             return (bishopAttacks & piecePosition[(int)Piece.B + offset]) != default;
         }
 
-        private static bool IsSquareAttackedByRooks(int squareIndex, int offset, Bitboard[] piecePosition, Bitboard[] occupancy, out Bitboard rookAttacks)
+        private static bool IsSquareAttackedByRooks(int squareIndex, int offset, ReadOnlySpan<Bitboard> piecePosition, ReadOnlySpan<Bitboard> occupancy, out Bitboard rookAttacks)
         {
             rookAttacks = Attacks.RookAttacks(squareIndex, occupancy[(int)Side.Both]);
             return (rookAttacks & piecePosition[(int)Piece.R + offset]) != default;
         }
 
-        private static bool IsSquareAttackedByQueens(int offset, Bitboard bishopAttacks, Bitboard rookAttacks, Bitboard[] piecePosition)
+        private static bool IsSquareAttackedByQueens(int offset, Bitboard bishopAttacks, Bitboard rookAttacks, ReadOnlySpan<Bitboard> piecePosition)
         {
             var queenAttacks = Attacks.QueenAttacks(rookAttacks, bishopAttacks);
             return (queenAttacks & piecePosition[(int)Piece.Q + offset]) != default;
@@ -139,18 +149,18 @@ public class IsSquareAttacked_parallel_Benchmark : BaseBenchmark
 
     private static class WhenAllImpl
     {
-        public static async Task<bool> IsSquaredAttacked_WhenAll(int squareIndex, Side sideToMove, Bitboard[] piecePosition, Bitboard[] occupancy)
+        public static async Task<bool> IsSquaredAttacked_WhenAll(int squareIndex, Side sideToMove, Bitboard[] piecePosition, Bitboard[] occupancy, CancellationToken cancellationToken)
         {
             var offset = Utils.PieceOffset((int)sideToMove);
 
             var tasks = new Task<bool>[]
             {
-                    Task.Run(()=>IsSquareAttackedByPawns(squareIndex, sideToMove, offset, piecePosition)),
-                    Task.Run(()=>IsSquareAttackedByKnights(squareIndex, offset, piecePosition)),
-                    Task.Run(()=>IsSquareAttackedByBishops(squareIndex, offset, piecePosition, occupancy)),
-                    Task.Run(()=>IsSquareAttackedByRooks(squareIndex, offset, piecePosition, occupancy)),
-                    Task.Run(()=>IsSquareAttackedByQueens(squareIndex, offset, piecePosition, occupancy)),
-                    Task.Run(()=>IsSquareAttackedByKing(squareIndex, offset, piecePosition))
+                    Task.Run(() => IsSquareAttackedByPawns(squareIndex, sideToMove, offset, piecePosition), cancellationToken),
+                    Task.Run(() => IsSquareAttackedByKnights(squareIndex, offset, piecePosition), cancellationToken),
+                    Task.Run(() => IsSquareAttackedByBishops(squareIndex, offset, piecePosition, occupancy), cancellationToken),
+                    Task.Run(() => IsSquareAttackedByRooks(squareIndex, offset, piecePosition, occupancy), cancellationToken),
+                    Task.Run(() => IsSquareAttackedByQueens(squareIndex, offset, piecePosition, occupancy), cancellationToken),
+                    Task.Run(() => IsSquareAttackedByKing(squareIndex, offset, piecePosition), cancellationToken)
             };
 
             return (await Task.WhenAll(tasks)).Any(boolean => boolean);
@@ -160,15 +170,15 @@ public class IsSquareAttacked_parallel_Benchmark : BaseBenchmark
         {
             var oppositeColorIndex = ((int)sideToMove + 1) % 2;
 
-            return (Attacks.PawnAttacks[oppositeColorIndex][squareIndex] & pieces[offset]) != default;
+            return (Attacks.PawnAttacks(oppositeColorIndex, squareIndex) & pieces[offset]) != default;
         }
 
-        private static bool IsSquareAttackedByKnights(int squareIndex, int offset, Bitboard[] piecePosition)
+        private static unsafe bool IsSquareAttackedByKnights(int squareIndex, int offset, Bitboard[] piecePosition)
         {
             return (Attacks.KnightAttacks[squareIndex] & piecePosition[(int)Piece.N + offset]) != default;
         }
 
-        private static bool IsSquareAttackedByKing(int squareIndex, int offset, Bitboard[] piecePosition)
+        private static unsafe bool IsSquareAttackedByKing(int squareIndex, int offset, Bitboard[] piecePosition)
         {
             return (Attacks.KingAttacks[squareIndex] & piecePosition[(int)Piece.K + offset]) != default;
         }
@@ -203,12 +213,12 @@ public class IsSquareAttacked_parallel_Benchmark : BaseBenchmark
 
             var tasks = new List<Task<bool>>
                 {
-                    Task.Run(()=>IsSquareAttackedByPawns(squareIndex, sideToMove, offset, piecePosition), token),
-                    Task.Run(()=>IsSquareAttackedByKnights(squareIndex, offset, piecePosition), token),
-                    Task.Run(()=>IsSquareAttackedByBishops(squareIndex, offset, piecePosition, occupancy), token),
-                    Task.Run(()=>IsSquareAttackedByRooks(squareIndex, offset, piecePosition, occupancy), token),
-                    Task.Run(()=>IsSquareAttackedByQueens(squareIndex, offset, piecePosition, occupancy), token),
-                    Task.Run(()=>IsSquareAttackedByKing(squareIndex, offset, piecePosition), token)
+                    Task.Run(() => IsSquareAttackedByPawns(squareIndex, sideToMove, offset, piecePosition), token),
+                    Task.Run(() => IsSquareAttackedByKnights(squareIndex, offset, piecePosition), token),
+                    Task.Run(() => IsSquareAttackedByBishops(squareIndex, offset, piecePosition, occupancy), token),
+                    Task.Run(() => IsSquareAttackedByRooks(squareIndex, offset, piecePosition, occupancy), token),
+                    Task.Run(() => IsSquareAttackedByQueens(squareIndex, offset, piecePosition, occupancy), token),
+                    Task.Run(() => IsSquareAttackedByKing(squareIndex, offset, piecePosition), token)
                 };
 
             while (tasks.Count > 0)
@@ -231,15 +241,15 @@ public class IsSquareAttacked_parallel_Benchmark : BaseBenchmark
         {
             var oppositeColorIndex = ((int)sideToMove + 1) % 2;
 
-            return (Attacks.PawnAttacks[oppositeColorIndex][squareIndex] & pieces[offset]) != default;
+            return (Attacks.PawnAttacks(oppositeColorIndex, squareIndex) & pieces[offset]) != default;
         }
 
-        private static bool IsSquareAttackedByKnights(int squareIndex, int offset, Bitboard[] piecePosition)
+        private static unsafe bool IsSquareAttackedByKnights(int squareIndex, int offset, Bitboard[] piecePosition)
         {
             return (Attacks.KnightAttacks[squareIndex] & piecePosition[(int)Piece.N + offset]) != default;
         }
 
-        private static bool IsSquareAttackedByKing(int squareIndex, int offset, Bitboard[] piecePosition)
+        private static unsafe bool IsSquareAttackedByKing(int squareIndex, int offset, Bitboard[] piecePosition)
         {
             return (Attacks.KingAttacks[squareIndex] & piecePosition[(int)Piece.K + offset]) != default;
         }

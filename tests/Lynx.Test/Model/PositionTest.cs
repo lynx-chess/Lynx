@@ -7,7 +7,7 @@ using static Lynx.Utils;
 
 namespace Lynx.Test.Model;
 
-public class PositionTest
+public unsafe class PositionTest
 {
     [TestCase(Constants.InitialPositionFEN)]
     [TestCase(Constants.TrickyTestPositionFEN)]
@@ -92,36 +92,36 @@ public class PositionTest
         Assert.AreEqual(position.Castle, clonedPosition.Castle);
         Assert.AreEqual(position.EnPassant, clonedPosition.EnPassant);
 
-        for (int piece = 0; piece < position.PieceBitboards.Length; ++piece)
+        for (int piece = 0; piece < Position.PieceBitboardsLength; ++piece)
         {
             Assert.AreEqual(position.PieceBitboards[piece], clonedPosition.PieceBitboards[piece]);
         }
 
-        for (int occupancy = 0; occupancy < position.OccupancyBitboards.Length; ++occupancy)
+        for (int occupancy = 0; occupancy < Position.OccupancyBitboardsLength; ++occupancy)
         {
             Assert.AreEqual(position.OccupancyBitboards[occupancy], clonedPosition.OccupancyBitboards[occupancy]);
         }
 
         // Act: modify original, to ensure they're not sharing references to the same memory object
-        for (int piece = 0; piece < position.PieceBitboards.Length; ++piece)
+        for (int piece = 0; piece < Position.PieceBitboardsLength; ++piece)
         {
             position.PieceBitboards[piece].ResetLS1B();
             position.PieceBitboards[piece].SetBit((int)BoardSquare.e5 + piece);
         }
 
-        for (int occupancy = 0; occupancy < position.OccupancyBitboards.Length; ++occupancy)
+        for (int occupancy = 0; occupancy < Position.OccupancyBitboardsLength; ++occupancy)
         {
             position.OccupancyBitboards[occupancy].ResetLS1B();
             position.OccupancyBitboards[occupancy].SetBit((int)BoardSquare.g7 + occupancy);
         }
 
         // Assert
-        for (int piece = 0; piece < position.PieceBitboards.Length; ++piece)
+        for (int piece = 0; piece < Position.PieceBitboardsLength; ++piece)
         {
             Assert.AreNotEqual(position.PieceBitboards[piece], clonedPosition.PieceBitboards[piece]);
         }
 
-        for (int occupancy = 0; occupancy < position.OccupancyBitboards.Length; ++occupancy)
+        for (int occupancy = 0; occupancy < Position.OccupancyBitboardsLength; ++occupancy)
         {
             Assert.AreNotEqual(position.OccupancyBitboards[occupancy], clonedPosition.OccupancyBitboards[occupancy]);
         }
@@ -234,7 +234,7 @@ public class PositionTest
     {
         var position = new Position(fen);
 
-        Assert.AreEqual(0, position.StaticEvaluation().Score);
+        Assert.AreEqual(DrawScore, position.StaticEvaluation().Score);
     }
 
     [TestCase("4k3/8/8/7Q/7q/8/4K3/8 w - - 0 1", "4k3/8/8/7Q/7q/8/8/4K3 w - - 0 1", Description = "King in 7th rank with queens > King in 8th rank with queens", IgnoreReason = "Can't understand PSQT any more")]
@@ -1095,7 +1095,7 @@ public class PositionTest
     {
         var position = new Position(fen);
 
-        var winnigSideOffset = Utils.PieceOffset((int)position.Side);
+        var winnigSideOffset = PieceOffset((int)position.Side);
         Assert.AreEqual(isDraw, position.IsBishopPawnDraw(winnigSideOffset));
     }
 
@@ -1154,7 +1154,7 @@ public class PositionTest
     {
         var position = new Position(fen);
 
-        var winningSideOffset = Utils.PieceOffset((int)(position.PieceBitboards[(int)Piece.P] != 0 ? Side.White : Side.Black));
+        var winningSideOffset = PieceOffset((int)(position.PieceBitboards[(int)Piece.P] != 0 ? Side.White : Side.Black));
         Assert.AreEqual(isDraw, IsBishopPawnDraw(position, winningSideOffset));
 
         static bool IsBishopPawnDraw(Position position, int winningSideOffset)
@@ -1307,11 +1307,11 @@ public class PositionTest
 
         if (isDrawExpected)
         {
-            Assert.AreEqual(0, score);
+            Assert.AreEqual(DrawScore, score);
         }
         else
         {
-            Assert.AreNotEqual(0, score);
+            Assert.AreNotEqual(DrawScore, score);
         }
     }
 
@@ -1322,7 +1322,7 @@ public class PositionTest
         {
             var position = new Position(fen);
 
-            var pieceCount = position.PieceBitboards.Sum(b => b.CountBits());
+            var pieceCount = new ReadOnlySpan<Bitboard>(position.PieceBitboards, Position.PieceBitboardsLength).ToArray().Sum(b => b.CountBits());
             Assert.AreEqual(pieceCount, position.CountPieces());
         }
     }

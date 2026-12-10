@@ -1,4 +1,5 @@
-﻿using System.Text.Json.Serialization;
+﻿using System.Runtime.CompilerServices;
+using System.Text.Json.Serialization;
 
 namespace Lynx;
 
@@ -157,7 +158,7 @@ public sealed class EngineSettings
     /// <summary>
     /// JIT compilation and optimizations happens during warmup.
     /// </summary>
-    public bool SkipWarmup { get; set; }
+    public bool SkipWarmup { get; set; } = !RuntimeFeature.IsDynamicCodeCompiled;
 
     public int WarmupBenchDepth { get; set; } = 6;
 
@@ -517,6 +518,12 @@ public sealed class EngineSettings
     [SPSA<int>(enabled: false)]
     public int SE_MinDepth { get; set; } = 7;
 
+    /// <summary>
+    /// Greater than <see cref="MaxDepth"/> x <see cref="SE_DepthMultiplier"/> + <see cref="SE_NoPV"/>
+    /// </summary>
+    [SPSA<int>(enabled: false)]
+    public int SE_TTScore_Margin { get; set; } = 256;
+
     [SPSA<int>(enabled: false)]
     public int SE_TTDepthOffset { get; set; } = 3;
 
@@ -534,6 +541,9 @@ public sealed class EngineSettings
 
     [SPSA<int>(0, 20, 2)]
     public int SE_NoPV { get; set; } = 10;
+
+    [SPSA<int>(enabled: false)]
+    public int QS_MaxMovesNotInCheck { get; set; } = 2;
 
     #endregion
 
