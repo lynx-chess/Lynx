@@ -1,3 +1,4 @@
+using Singulink.CodeAnalysis;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 
@@ -8,7 +9,9 @@ namespace Lynx.Model;
 /// <summary>
 /// Squares attacked by a piece worth less than the one in the square.
 /// Attacks aren't refreshed, so some escapes are incorrectly flagged if the target square remains on the slider path
+/// [NonCopyable]: copying it would be fine regarding correctness (it's readonly after all), but we want to avoid copies for performance reasons
 /// </summary>
+[NonCopyable]
 [StructLayout(LayoutKind.Sequential)]
 internal unsafe readonly struct LesserAttackers
 {
