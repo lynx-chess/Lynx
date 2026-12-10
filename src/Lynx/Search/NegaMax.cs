@@ -72,6 +72,17 @@ public sealed partial class Engine
 
         if (!isRoot)
         {
+            // 🔍 Upcoming repetition detection using Cuckoo
+            // If there is a move that draws by repetition, the draw score is a lower bound of the score
+            if (alpha < EvaluationConstants.DrawScore && Game.HasUpcomingRepetition())
+            {
+                alpha = EvaluationConstants.DrawScore;
+                if (alpha >= beta)
+                {
+                    return alpha;
+                }
+            }
+
             realttHit = _tt.ProbeHash(position, Game.HalfMovesWithoutCaptureOrPawnMove, ply, out ttEntry);
             var ttNodeType = ttEntry.NodeType;
 
@@ -362,7 +373,9 @@ public sealed partial class Engine
 
         var ttBestMove = ttEntry.BestMove;
 
-        var oppositeSideAttacks = evaluationContext.AttacksBySide[Utils.OppositeSide((int)position.Side)];
+        var oppositeSide = Utils.OppositeSide((int)position.Side);
+        var oppositeSideAttacks = evaluationContext.AttacksBySide[oppositeSide];
+        var oppositeSideAttacksByPiece = evaluationContext.Attacks + Utils.PieceOffset(oppositeSide);
 
         var nodeType = NodeType.Alpha;
         int bestScore = EvaluationConstants.MinEval;
@@ -373,12 +386,12 @@ public sealed partial class Engine
         ref var visitedMovesRef = ref MemoryMarshal.GetReference(visitedMoves);
         int visitedMovesCounter = 0;
 
-        Span<Move> moves = stackalloc Move[Constants.MaxNumberOfPseudolegalMovesInAPosition];
-        Span<int> moveScores = stackalloc int[Constants.MaxNumberOfPseudolegalMovesInAPosition];
+        Move* moves = stackalloc Move[Constants.MaxNumberOfPseudolegalMovesInAPosition];
+        int* moveScores = stackalloc int[Constants.MaxNumberOfPseudolegalMovesInAPosition];
 
-        var movePicker = new MovePicker(this, position, ttBestMove, oppositeSideAttacks, ply, moves, moveScores, isInCheck: isInCheck, capturesOnly: false);
+        var movePicker = new MovePicker(position, ttBestMove, oppositeSideAttacks, oppositeSideAttacksByPiece, ply, moves, moveScores, Constants.MaxNumberOfPseudolegalMovesInAPosition, isInCheck: isInCheck, capturesOnly: false);
 
-        while (movePicker.TryGetNext(out var move, out var moveScore))
+        while (movePicker.TryGetNext(this, position, out var move, out var moveScore))
         {
             var isBestMove = (ShortMove)move == ttBestMove;
             if (isVerifyingSE && isBestMove)
@@ -484,6 +497,7 @@ public sealed partial class Engine
                 : Game.HalfMovesWithoutCaptureOrPawnMove + 1;
 
             _tt.PrefetchTTEntry(position, nextHalfMovesCounter);
+            PrefetchPawnEvalEntry(position);
 
             int singularDepthExtensions = 0;
 
@@ -498,7 +512,9 @@ public sealed partial class Engine
                 && ttEntry.Depth + Configuration.EngineSettings.SE_TTDepthOffset >= depth
                 && Math.Abs(ttEntry.Score) < EvaluationConstants.PositiveCheckmateDetectionLimit
                 && ttEntry.NodeType != NodeType.Alpha
-                && ply < 3 * depth)     // Preventing search explosions
+                && ply < 3 * depth      // Preventing search explosions
+                // Guarding against TT score values close to checkmate scores (caused by aspiration windows limits), which can cause false mate reporting (very high/low mate values)
+                && ttEntry.Score > EvaluationConstants.NegativeCheckmateDetectionLimit + Configuration.EngineSettings.SE_TTScore_Margin)
             {
                 position.UnmakeMove(move, gameState);
 
@@ -511,13 +527,7 @@ public sealed partial class Engine
                     singularBeta -= Configuration.EngineSettings.SE_NoPV;
                 }
 
-                singularBeta = Math.Max(EvaluationConstants.NegativeCheckmateDetectionLimit, singularBeta);
-
-                // Guarding against TT score values close to checkmate scores (caused by aspiration windows limits), which can cause false mate reporting (very high/low mate values)
-                if (singularBeta <= EvaluationConstants.NegativeCheckmateDetectionLimit)
-                {
-                    singularBeta = EvaluationConstants.MinEval;
-                }
+                Debug.Assert(singularBeta > EvaluationConstants.NegativeCheckmateDetectionLimit);
 
                 var singularScore = NegaMax(cancellationToken, verificationDepth, ply, singularBeta - 1, singularBeta, cutnode, isVerifyingSE: true);
 
@@ -588,7 +598,7 @@ public sealed partial class Engine
 
             if (canBeRepetition && (Game.IsThreefoldRepetition(ply) || Game.Is50MovesRepetition()))
             {
-                score = 0;
+                score = EvaluationConstants.DrawScore;
 
                 // We don't need to evaluate further down to know it's a draw.
                 // Since we won't be evaluating further down, we need to clear the PV table because those moves there
@@ -948,10 +958,10 @@ public sealed partial class Engine
             ? Constants.MaxNumberOfPseudolegalMovesInAPosition
             : Constants.MaxNumberOfPseudolegalNoisyMovesInAPosition;
 
-        Span<Move> moves = stackalloc Move[poolSize];
-        Span<int> moveScores = stackalloc int[poolSize];
+        Move* moves = stackalloc Move[poolSize];
+        int* moveScores = stackalloc int[poolSize];
 
-        var movePicker = new MovePicker(this, position, ttBestMove, oppositeSideAttacks, ply, moves, moveScores, isInCheck: isInCheck, capturesOnly: !isInCheck);
+        var movePicker = new MovePicker(position, ttBestMove, oppositeSideAttacks, ply, moves, moveScores, poolSize, isInCheck: isInCheck, capturesOnly: !isInCheck);
 
         var nodeType = NodeType.Alpha;
         Move? bestMove = null;
@@ -963,7 +973,7 @@ public sealed partial class Engine
         ref var visitedMovesRef = ref MemoryMarshal.GetReference(visitedMoves);
         int visitedMovesCounter = 0;
 
-        while (movePicker.TryGetNext(out var move, out var moveScore))
+        while (movePicker.TryGetNext(this, position, out var move, out var moveScore))
         {
             // 🔍 QSearch move count pruning: when not in check, only the first moves are searched
             // This helps dealing with some search explosions

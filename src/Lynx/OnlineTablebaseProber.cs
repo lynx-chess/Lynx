@@ -8,6 +8,7 @@ using System.Diagnostics.CodeAnalysis;
 using System.Net;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using System.Text.Json.Serialization.Metadata;
 
 namespace Lynx;
 
@@ -375,18 +376,18 @@ public static class OnlineTablebaseProber
         return result?.Category switch
         {
             TablebaseEvaluationCategory.Unknown => NoResult,
-            TablebaseEvaluationCategory.Draw => 0,
-            TablebaseEvaluationCategory.BlessedLoss => 0,
-            TablebaseEvaluationCategory.CursedWin => 0,
+            TablebaseEvaluationCategory.Draw => EvaluationConstants.DrawScore,
+            TablebaseEvaluationCategory.BlessedLoss => EvaluationConstants.DrawScore,
+            TablebaseEvaluationCategory.CursedWin => EvaluationConstants.DrawScore,
             TablebaseEvaluationCategory.Win or TablebaseEvaluationCategory.MaybeWin =>
                 Math.Abs(result.DistanceToZero ?? 0) + halfMovesWithoutCaptureOrPawnMove > 100
-                    ? 0
+                    ? EvaluationConstants.DrawScore
                     : result.DistanceToMate.HasValue
                         ? EvaluationConstants.CheckMateBaseEvaluation - (int)Math.Ceiling(0.5 * Math.Abs(result.DistanceToMate.Value))
                     : EvaluationConstants.CheckMateBaseEvaluation - 49,
             TablebaseEvaluationCategory.Loss or TablebaseEvaluationCategory.MaybeLoss =>
                 Math.Abs(result.DistanceToZero ?? 0) + halfMovesWithoutCaptureOrPawnMove > 100
-                    ? 0
+                    ? EvaluationConstants.DrawScore
                     : result.DistanceToMate.HasValue
                         ? -EvaluationConstants.CheckMateBaseEvaluation + (int)Math.Ceiling(0.5 * Math.Abs(result.DistanceToMate.Value))
                         : -EvaluationConstants.CheckMateBaseEvaluation + 49,
@@ -402,9 +403,9 @@ public static class OnlineTablebaseProber
             //var response = await _retryPolicy.ExecuteAsync(async (_) => await _client.GetAsync($"standard?fen={fen}", cancellationToken), cancellationToken);
             //return JsonSerializer.Deserialize(await response.Content.ReadAsStringAsync(cancellationToken), typeof(TablebaseEvaluation), _serializerOptions);
 
-#pragma warning disable IL2026 // Members annotated with 'RequiresUnreferencedCodeAttribute' require dynamic access otherwise can break functionality when trimming application code - TypeInfoResolver included in _serializerOptions
-            return await _client.GetFromJsonAsync<TablebaseEvaluation>($"standard?fen={fen}", _serializerOptions, cancellationToken);
-#pragma warning restore IL2026 // Members annotated with 'RequiresUnreferencedCodeAttribute' require dynamic access otherwise can break functionality when trimming application code
+            var typeInfo = (JsonTypeInfo<TablebaseEvaluation>)_serializerOptions.GetTypeInfo(typeof(TablebaseEvaluation));
+
+            return await _client.GetFromJsonAsync($"standard?fen={fen}", typeInfo, cancellationToken);
         }
         catch (OperationCanceledException)  // Also catches TaskCanceledException
         {
