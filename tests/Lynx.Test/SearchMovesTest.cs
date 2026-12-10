@@ -14,7 +14,7 @@ namespace Lynx.Test;
 [NonParallelizable]
 public partial class SearchMovesTest : BaseTest
 {
-    private static readonly string[] CornerPawnMoves = ["a2a3", "h2h3"];
+    private static readonly string[] _cornerPawnMoves = ["a2a3", "h2h3"];
 
     private int _originalMultiPV;
     private int _originalThreads;
@@ -43,13 +43,13 @@ public partial class SearchMovesTest : BaseTest
     public void BestMoveAndPVAreAmongTheSearchMoves()
     {
         var unrestricted = SearchBestMove(Constants.InitialPositionFEN, depth: 8);
-        CollectionAssert.DoesNotContain(CornerPawnMoves, unrestricted.BestMove.UCIString(), "Test position should make the engine pick another move");
+        CollectionAssert.DoesNotContain(_cornerPawnMoves, unrestricted.BestMove.UCIString(), "Test position should make the engine pick another move");
 
         var engine = GetEngine(Constants.InitialPositionFEN);
         var searchResult = engine.BestMove(new GoCommand("go depth 8 searchmoves a2a3 h2h3"));
 
         Assert.AreEqual(8, searchResult.Depth);
-        CollectionAssert.Contains(CornerPawnMoves, searchResult.BestMove.UCIString());
+        CollectionAssert.Contains(_cornerPawnMoves, searchResult.BestMove.UCIString());
         Assert.AreEqual(searchResult.BestMove, searchResult.Moves[0]);
     }
 
@@ -160,7 +160,7 @@ public partial class SearchMovesTest : BaseTest
         SearchResult[] lines = [searchResult, .. searchResult.ExtraLines];
 
         Assert.AreEqual(2, lines.Length);
-        CollectionAssert.AreEquivalent(CornerPawnMoves, lines.Select(l => l.BestMove.UCIString()));
+        CollectionAssert.AreEquivalent(_cornerPawnMoves, lines.Select(l => l.BestMove.UCIString()));
         Assert.GreaterOrEqual(lines[0].Score, lines[1].Score);
     }
 
@@ -243,7 +243,7 @@ public partial class SearchMovesTest : BaseTest
         var engine = GetEngine(Constants.InitialPositionFEN);
         var lines = Lines(engine.BestMove(new GoCommand("go depth 6 searchmoves a2a3 a2a3 e2e5 h2h3 e7e5")));
 
-        CollectionAssert.AreEquivalent(CornerPawnMoves, lines.Select(l => l.BestMove.UCIString()));
+        CollectionAssert.AreEquivalent(_cornerPawnMoves, lines.Select(l => l.BestMove.UCIString()));
     }
 
     [Test]
@@ -369,7 +369,7 @@ public partial class SearchMovesTest : BaseTest
         var unrestrictedMove = EmergencySearch("go infinite").BestMove.UCIString();
 
         // Restricting to anything but the move chosen without restrictions
-        var allowedMove = CornerPawnMoves.First(m => m != unrestrictedMove);
+        var allowedMove = _cornerPawnMoves.First(m => m != unrestrictedMove);
 
         var restricted = EmergencySearch($"go infinite searchmoves {allowedMove}");
 
@@ -421,8 +421,8 @@ public partial class SearchMovesTest : BaseTest
 
         var (bestMove, pvFirstMoves, multiPVIndexes) = RunGo("go depth 7 searchmoves a2a3 h2h3", stopAfterMilliseconds: null);
 
-        CollectionAssert.Contains(CornerPawnMoves, bestMove);
-        CollectionAssert.IsSubsetOf(pvFirstMoves.Distinct().ToArray(), CornerPawnMoves);
+        CollectionAssert.Contains(_cornerPawnMoves, bestMove);
+        CollectionAssert.IsSubsetOf(pvFirstMoves.Distinct().ToArray(), _cornerPawnMoves);
 
         // Only 2 allowed moves, so there are never more than 2 lines
         CollectionAssert.AreEquivalent(new[] { 1, 2 }, multiPVIndexes.Distinct());
@@ -437,8 +437,8 @@ public partial class SearchMovesTest : BaseTest
 
         var (bestMove, pvFirstMoves, _) = RunGo("go ponder searchmoves h2h3 a2a3", stopAfterMilliseconds: 300);
 
-        CollectionAssert.Contains(CornerPawnMoves, bestMove);
-        CollectionAssert.IsSubsetOf(pvFirstMoves.Distinct().ToArray(), CornerPawnMoves);
+        CollectionAssert.Contains(_cornerPawnMoves, bestMove);
+        CollectionAssert.IsSubsetOf(pvFirstMoves.Distinct().ToArray(), _cornerPawnMoves);
     }
 
     [GeneratedRegex(@" pv (\S+)")]
@@ -515,7 +515,17 @@ public partial class SearchMovesTest : BaseTest
             // Searches must be over before the Searcher (and its TT) gets disposed, even if the test failed
             searcher.StopSearching();
             cts.Cancel();
-            _ = Task.WhenAny(run, Task.Delay(2_000)).GetAwaiter().GetResult();
+
+            try
+            {
+                run.WaitAsync(TimeSpan.FromSeconds(2)).GetAwaiter().GetResult();
+            }
+            catch (TimeoutException)
+            {
+            }
+            catch (OperationCanceledException)
+            {
+            }
         }
     }
 }
