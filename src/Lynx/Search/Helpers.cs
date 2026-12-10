@@ -127,7 +127,9 @@ public sealed partial class Engine
         if (Sse.IsSupported)
         {
             // _pawnEvalTable is pinned
+#pragma warning disable SCA1020 // Do not use a member of an unmarked generic with a non-copyable type - Unsafe.AsPointer doesn't read the value
             var pawnEvalTable = (PawnTableElement*)Unsafe.AsPointer(ref MemoryMarshal.GetArrayDataReference(_pawnEvalTable));
+#pragma warning restore SCA1020 // Do not use a member of an unmarked generic with a non-copyable type
 
             Sse.Prefetch0(pawnEvalTable + (position.KingPawnUniqueIdentifier & Constants.KingPawnHashMask));
         }
