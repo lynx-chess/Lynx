@@ -1,7 +1,12 @@
-﻿namespace Lynx.Model;
+﻿using Singulink.CodeAnalysis;
+using System.Runtime.InteropServices;
+
+namespace Lynx.Model;
 
 #pragma warning disable CA1051 // Do not declare visible instance fields
 
+[NonCopyable]
+[StructLayout(LayoutKind.Sequential)]
 public struct PawnTableElement
 {
     public ulong Key;

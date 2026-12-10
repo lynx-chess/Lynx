@@ -8,21 +8,16 @@ public class GenerateKingMovesTest
     private static IEnumerable<Move> GenerateKingMoves(Position position)
     {
         Span<Move> moves = stackalloc Move[Constants.MaxNumberOfPseudolegalMovesInAPosition];
-        Span<BitBoard> attacks = stackalloc BitBoard[12];
-        Span<BitBoard> attacksBySide = stackalloc BitBoard[2];
-        var evaluationContext = new EvaluationContext(attacks, attacksBySide);
 
-        return MoveGenerator.GenerateAllMoves(position, ref evaluationContext, moves).ToArray().Where(m => m.Piece() == (int)Piece.K || m.Piece() == (int)Piece.k);
+        return MoveGenerator.GenerateAllMoves(position, moves).ToArray().Where(m => m.Piece() == (int)Piece.K || m.Piece() == (int)Piece.k);
     }
 
-    private static IEnumerable<Move> GenerateKingCaptures(Position position)
+    private static unsafe IEnumerable<Move> GenerateKingCaptures(Position position)
     {
-        Span<Move> moves = stackalloc Move[Constants.MaxNumberOfPseudolegalMovesInAPosition];
-        Span<BitBoard> attacks = stackalloc BitBoard[12];
-        Span<BitBoard> attacksBySide = stackalloc BitBoard[2];
-        var evaluationContext = new EvaluationContext(attacks, attacksBySide);
+        Move* moves = stackalloc Move[Constants.MaxNumberOfPseudolegalMovesInAPosition];
+        var count = MoveGenerator.GenerateAllCaptures(position, moves, Constants.MaxNumberOfPseudolegalMovesInAPosition);
 
-        return MoveGenerator.GenerateAllCaptures(position, ref evaluationContext, moves).ToArray().Where(m => m.Piece() == (int)Piece.K || m.Piece() == (int)Piece.k);
+        return new Span<Move>(moves, count).ToArray().Where(m => m.Piece() == (int)Piece.K || m.Piece() == (int)Piece.k);
     }
 
     [TestCase(Constants.InitialPositionFEN, 0)]
@@ -64,7 +59,7 @@ public class GenerateKingMovesTest
     public void KingMoves_White()
     {
         var position = new Position("8/8/6k1/8/8/2N5/nKr5/bb6 w - - 0 1");
-        var offset = Utils.PieceOffset(position.Side);
+        var offset = Utils.PieceOffset((int)position.Side);
         var piece = (int)Piece.K + offset;
         var moves = GenerateKingMoves(position);
 
@@ -118,7 +113,7 @@ public class GenerateKingMovesTest
     public void KingMoves_Black()
     {
         var position = new Position("8/6nQ/6k1/5PB1/8/8/8/K7 b - - 0 1");
-        var offset = Utils.PieceOffset(position.Side);
+        var offset = Utils.PieceOffset((int)position.Side);
         var piece = (int)Piece.K + offset;
         var moves = GenerateKingMoves(position);
 
@@ -172,7 +167,7 @@ public class GenerateKingMovesTest
     public void KingMoves_CapturesOnly_White()
     {
         var position = new Position("8/8/6k1/8/8/2N5/nKr5/bb6 w - - 0 1");
-        var offset = Utils.PieceOffset(position.Side);
+        var offset = Utils.PieceOffset((int)position.Side);
         var piece = (int)Piece.K + offset;
         var moves = GenerateKingCaptures(position);
 
@@ -214,7 +209,7 @@ public class GenerateKingMovesTest
     public void KingMoves_CapturesOnly_Black()
     {
         var position = new Position("8/6nQ/6k1/5PB1/8/8/8/K7 b - - 0 1");
-        var offset = Utils.PieceOffset(position.Side);
+        var offset = Utils.PieceOffset((int)position.Side);
         var piece = (int)Piece.K + offset;
         var moves = GenerateKingCaptures(position);
 

@@ -7,7 +7,7 @@ on:
     - cron:  '1 0 * * 1'    # Mondays at 00:01
 
 env:
-    DOTNET_VERSION: 9.0.x
+    DOTNET_VERSION: 11.0.x
     PROJECT_NAME: Lynx
     DOTNET_CLI_TELEMETRY_OPTOUT: 1
 
@@ -18,22 +18,22 @@ jobs:
 
     strategy:
       matrix:
-        os: [ubuntu-latest, ubuntu-24.04-arm, macOS-latest, macOS-13, windows-latest, windows-11-arm]
+        os: [ubuntu-latest, ubuntu-24.04-arm, macOS-latest, macOS-15-intel, windows-latest, windows-11-arm]
       fail-fast: false
 
     steps:
-    - uses: actions/checkout@v6
+    - uses: actions/checkout@v7
 
     - name: Inject slug/short variables
       uses: rlespinasse/github-slug-action@v3.x
 
     - name: Setup .NET
-      uses: actions/setup-dotnet@v5
+      uses: actions/setup-dotnet@v6
       with:
         dotnet-version: ${{ env.DOTNET_VERSION }}
 
     - name: Nuget cache
-      uses: actions/cache@v4
+      uses: actions/cache@v6
       with:
         path:
           ~/.nuget/packages
@@ -49,31 +49,31 @@ jobs:
 
     strategy:
       matrix:
-        os: [ubuntu-latest, windows-latest, macOS-latest, macOS-13]
+        runtime-identifier: [linux-x64, linux-arm64, win-x64, osx-arm64]
         include:
-          - os: ubuntu-latest
-            runtime-identifier: linux-x64
-          - os: windows-latest
-            runtime-identifier: win-x64
-          - os: macOS-latest
-            runtime-identifier: osx-arm64
-          - os: macOS-13
-            runtime-identifier: osx-x64
+          - runtime-identifier: linux-x64
+            os: ubuntu-latest
+          - runtime-identifier: linux-arm64
+            os: ubuntu-26.04-arm
+          - runtime-identifier: win-x64
+            os: windows-latest
+          - runtime-identifier: osx-arm64
+            os: macOS-latest
       fail-fast: false
 
     steps:
-    - uses: actions/checkout@v6
+    - uses: actions/checkout@v7
 
     - name: Inject slug/short variables
       uses: rlespinasse/github-slug-action@v3.x
 
     - name: Setup .NET
-      uses: actions/setup-dotnet@v5
+      uses: actions/setup-dotnet@v6
       with:
         dotnet-version: ${{ env.DOTNET_VERSION }}
 
     - name: Nuget cache
-      uses: actions/cache@v4
+      uses: actions/cache@v6
       with:
         path:
           ~/.nuget/packages
@@ -95,21 +95,22 @@ jobs:
       run: dotnet publish src/Lynx.Cli/Lynx.Cli.csproj --runtime ${{ matrix.runtime-identifier }} --self-contained /p:Optimized=true -o artifacts/${{ matrix.runtime-identifier }}
 
     - name: Upload Lynx-${{ env.GITHUB_REF_SLUG_URL }}-${{ github.run_number }}-${{ matrix.runtime-identifier }} artifact
-      uses: actions/upload-artifact@v5
+      uses: actions/upload-artifact@v7
       with:
         name: Lynx-${{ env.GITHUB_REF_SLUG_URL }}-${{ github.run_number }}-${{ matrix.runtime-identifier }}
         path: |
           artifacts/${{ matrix.runtime-identifier }}/
           !artifacts/**/*.pdb
+          !artifacts/**/*.dbg
         if-no-files-found: error
 
     - name: Publish library
-      if: matrix.os == 'ubuntu-latest'
+      if: matrix.runtime-identifier == 'linux-x64'
       run: dotnet pack --no-build src/Lynx/Lynx.csproj --include-symbols -o artifacts/nuget
 
     - name: Upload Lynx-${{ env.GITHUB_REF_SLUG_URL }}-${{ github.run_number }} NuGet package
-      if: matrix.os == 'ubuntu-latest'
-      uses: actions/upload-artifact@v5
+      if: matrix.runtime-identifier == 'linux-x64'
+      uses: actions/upload-artifact@v7
       with:
         name: Lynx-${{ env.GITHUB_REF_SLUG_URL }}-${{ github.run_number }}
         path: |
@@ -123,7 +124,7 @@ jobs:
     strategy:
       matrix:
         configuration: [Debug, Release]
-        os: [ubuntu-latest, windows-latest, macOS-latest, macOS-13]
+        os: [ubuntu-latest, windows-latest, macOS-latest, macOS-15-intel]
         include:
           - os: ubuntu-latest
             runtime-identifier: linux-x64
@@ -131,23 +132,23 @@ jobs:
             runtime-identifier: win-x64
           - os: macOS-latest
             runtime-identifier: osx-arm64
-          - os: macOS-13
+          - os: macOS-15-intel
             runtime-identifier: osx-x64
       fail-fast: false
 
     steps:
-    - uses: actions/checkout@v6
+    - uses: actions/checkout@v7
 
     - name: Inject slug/short variables
       uses: rlespinasse/github-slug-action@v3.x
 
     - name: Setup .NET
-      uses: actions/setup-dotnet@v5
+      uses: actions/setup-dotnet@v6
       with:
         dotnet-version: ${{ env.DOTNET_VERSION }}
 
     - name: Nuget cache
-      uses: actions/cache@v4
+      uses: actions/cache@v6
       with:
         path:
           ~/.nuget/packages
@@ -178,7 +179,7 @@ jobs:
 
     - name: '[Ubuntu] Upload test coverage report'
       if: matrix.os == 'ubuntu-latest' && matrix.configuration == 'Release'
-      uses: actions/upload-artifact@v5
+      uses: actions/upload-artifact@v7
       with:
         name: ${{ env.PROJECT_NAME }}-build-coverage-ci-${{ github.run_number }}
         path: coveragereport/
@@ -189,20 +190,20 @@ jobs:
 
     strategy:
       matrix:
-        os: [ubuntu-latest, windows-latest, macOS-latest, macOS-13]
+        os: [ubuntu-latest, windows-latest, macOS-latest]
         category: [LongRunning]
       fail-fast: false
 
     steps:
-    - uses: actions/checkout@v6
+    - uses: actions/checkout@v7
 
     - name: Setup .NET
-      uses: actions/setup-dotnet@v5
+      uses: actions/setup-dotnet@v6
       with:
         dotnet-version: ${{ env.DOTNET_VERSION }}
 
     - name: Nuget cache
-      uses: actions/cache@v4
+      uses: actions/cache@v6
       with:
         path:
           ~/.nuget/packages
@@ -227,15 +228,15 @@ jobs:
       fail-fast: false
 
     steps:
-    - uses: actions/checkout@v6
+    - uses: actions/checkout@v7
 
     - name: Setup .NET
-      uses: actions/setup-dotnet@v5
+      uses: actions/setup-dotnet@v6
       with:
         dotnet-version: ${{ env.DOTNET_VERSION }}
 
     - name: Nuget cache
-      uses: actions/cache@v4
+      uses: actions/cache@v6
       with:
         path:
           ~/.nuget/packages
@@ -260,15 +261,15 @@ jobs:
       fail-fast: false
 
     steps:
-    - uses: actions/checkout@v6
+    - uses: actions/checkout@v7
 
     - name: Setup .NET
-      uses: actions/setup-dotnet@v5
+      uses: actions/setup-dotnet@v6
       with:
         dotnet-version: ${{ env.DOTNET_VERSION }}
 
     - name: Nuget cache
-      uses: actions/cache@v4
+      uses: actions/cache@v6
       with:
         path:
           ~/.nuget/packages
@@ -293,15 +294,15 @@ jobs:
       fail-fast: true
 
     steps:
-    - uses: actions/checkout@v6
+    - uses: actions/checkout@v7
 
     - name: Setup .NET
-      uses: actions/setup-dotnet@v5
+      uses: actions/setup-dotnet@v6
       with:
         dotnet-version: ${{ env.DOTNET_VERSION }}
 
     - name: Nuget cache
-      uses: actions/cache@v4
+      uses: actions/cache@v6
       with:
         path:
           ~/.nuget/packages
@@ -321,20 +322,20 @@ jobs:
     if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
     strategy:
       matrix:
-        os: [ubuntu-latest, windows-latest, macOS-latest, macOS-13]
+        os: [ubuntu-latest, windows-latest, macOS-latest, macOS-15-intel]
         category: [PerftFRCExhaustive]
       fail-fast: true
 
     steps:
-    - uses: actions/checkout@v6
+    - uses: actions/checkout@v7
 
     - name: Setup .NET
-      uses: actions/setup-dotnet@v5
+      uses: actions/setup-dotnet@v6
       with:
         dotnet-version: ${{ env.DOTNET_VERSION }}
 
     - name: Nuget cache
-      uses: actions/cache@v4
+      uses: actions/cache@v6
       with:
         path:
           ~/.nuget/packages
@@ -354,20 +355,52 @@ jobs:
 
     strategy:
       matrix:
-        os: [ubuntu-latest, windows-latest, macOS-latest, macOS-13]
+        os: [ubuntu-latest, windows-latest, macOS-latest]
         category: [Configuration]
       fail-fast: false
 
     steps:
-    - uses: actions/checkout@v6
+    - uses: actions/checkout@v7
 
     - name: Setup .NET
-      uses: actions/setup-dotnet@v5
+      uses: actions/setup-dotnet@v6
       with:
         dotnet-version: ${{ env.DOTNET_VERSION }}
 
     - name: Nuget cache
-      uses: actions/cache@v4
+      uses: actions/cache@v6
+      with:
+        path:
+          ~/.nuget/packages
+        key: ${{ runner.os }}-nuget-${{ hashFiles('**/packages.lock.json') }}
+        restore-keys: |
+          ${{ runner.os }}-nuget-
+
+    - name: Build
+      run: dotnet build -c Release
+
+    - name: Run ${{ matrix.category }} tests
+      run: dotnet test -c Release --no-build --filter "TestCategory=${{ matrix.category }}" -v normal --collect:"XPlat Code Coverage" --settings tests/runsettings.xml --logger "GitHubActions;summary.includePassedTests=true;summary.includeSkippedTests=true"
+
+  datagen:
+    runs-on: ${{ matrix.os }}
+
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]   # disabled for macOS since that's always the CI bottleneck due to runners availability
+        category: [Datagen]
+      fail-fast: false
+
+    steps:
+    - uses: actions/checkout@v7
+
+    - name: Setup .NET
+      uses: actions/setup-dotnet@v6
+      with:
+        dotnet-version: ${{ env.DOTNET_VERSION }}
+
+    - name: Nuget cache
+      uses: actions/cache@v6
       with:
         path:
           ~/.nuget/packages
@@ -391,15 +424,15 @@ jobs:
       fail-fast: false
 
     steps:
-    - uses: actions/checkout@v6
+    - uses: actions/checkout@v7
 
     - name: Setup .NET
-      uses: actions/setup-dotnet@v5
+      uses: actions/setup-dotnet@v6
       with:
         dotnet-version: ${{ env.DOTNET_VERSION }}
 
     - name: Nuget cache
-      uses: actions/cache@v4
+      uses: actions/cache@v6
       with:
         path:
           ~/.nuget/packages
@@ -457,7 +490,7 @@ jobs:
   #      customSettings: 'numberOfReportsParsedInParallel=3;numberOfReportsMergedInParallel=3'
 
   #  - name: '[Ubuntu] Upload unified test coverage report'
-  #    uses: actions/upload-artifact@v5
+  #    uses: actions/upload-artifact@v7
   #    with:
   #      name: ${{ env.PROJECT_NAME }}-coverage-ci-${{ github.run_number }}
   #      path: coveragereport/
@@ -469,7 +502,7 @@ jobs:
 
   #  strategy:
   #    matrix:
-  #      os: [ubuntu-latest, windows-latest, macOS-latest, macOS-13]
+  #      os: [ubuntu-latest, windows-latest, macOS-latest]
   #    fail-fast: false
 
   #  env:
@@ -477,15 +510,15 @@ jobs:
   #    PROJECT_NAME: Lynx
 
   #  steps:
-  #  - uses: actions/checkout@v6
+  #  - uses: actions/checkout@v7
 
   #  - name: Setup .NET
-  #    uses: actions/setup-dotnet@v5
+  #    uses: actions/setup-dotnet@v6
   #    with:
   #      dotnet-version: ${{ env.DOTNET_VERSION }}
 
   #  - name: Nuget cache
-  #    uses: actions/cache@v4
+  #    uses: actions/cache@v6
   #    with:
   #      path:
   #        ~/.nuget/packages
@@ -501,7 +534,7 @@ jobs:
 
   #  - name: '[Ubuntu] Generate test coverage report'
   #    if: matrix.os == 'ubuntu-latest'
-  #    uses: danielpalme/ReportGenerator-GitHub-Action@5
+  #    uses: danielpalme/ReportGenerator-GitHub-Action@v5
   #    with:
   #      reports: 'tests/**/*.cobertura.xml'
   #      targetdir: 'coveragereport'
@@ -516,7 +549,7 @@ jobs:
 
   #  - name: '[Ubuntu] Upload test coverage report'
   #    if: matrix.os == 'ubuntu-latest'
-  #    uses: actions/upload-artifact@v5
+  #    uses: actions/upload-artifact@v7
   #    with:
   #      name: ${{ env.PROJECT_NAME }}-non-parallelizable-coverage-ci-${{ github.run_number }}
   #      path: coveragereport/

@@ -26,7 +26,7 @@ public class BishopAttacksTest
     public void GenerateBishopAttacksOnTheFly(BS bishopSquare, BS[] occupiedSquares, BS[] attackedSquares)
     {
         // Arrange
-        var occupancy = BitBoardExtensions.Initialize(occupiedSquares);
+        var occupancy = BitboardExtensions.Initialize(occupiedSquares);
 
         // Act
         var attacks = AttackGenerator.GenerateBishopAttacksOnTheFly((int)bishopSquare, occupancy);
@@ -34,20 +34,20 @@ public class BishopAttacksTest
         // Assert
         ValidateAttacks(attackedSquares, attacks);
 
-        static void ValidateAttacks(BS[] attackedSquares, BitBoard attacks)
+        static void ValidateAttacks(BS[] attackedSquares, Bitboard attacks)
         {
             foreach (var attackedSquare in attackedSquares)
             {
-                Assert.True(attacks.GetBit(attackedSquare));
-                attacks.PopBit(attackedSquare);
+                Assert.True(attacks.GetBit((int)attackedSquare));
+                attacks.PopBit((int)attackedSquare);
             }
 
-            Assert.AreEqual(default(BitBoard), attacks);
+            Assert.AreEqual(default(Bitboard), attacks);
         }
     }
 
     /// <summary>
-    /// Implicitly tests <see cref="AttackGenerator.InitializeBishopMagicAttacks"/> and <see cref="Constants.BishopMagicNumbers"/>
+    /// Implicitly tests <see cref="AttackGenerator.InitializeBishopAndRookMagicAttacks"/> and <see cref="Constants.BishopMagicNumbers"/>
     /// </summary>
     [TestCase(BS.a8, new BS[] { }, new[] { BS.b7, BS.c6, BS.d5, BS.e4, BS.f3, BS.g2, BS.h1 })]
     [TestCase(BS.a8, new[] { BS.g2 }, new[] { BS.b7, BS.c6, BS.d5, BS.e4, BS.f3, BS.g2 })]
@@ -69,7 +69,7 @@ public class BishopAttacksTest
     public void GetBishopAttacks(BS bishopSquare, BS[] occupiedSquares, BS[] attackedSquares)
     {
         // Arrange
-        var occupancy = BitBoardExtensions.Initialize(occupiedSquares);
+        var occupancy = BitboardExtensions.Initialize(occupiedSquares);
 
         // Act
         var attacks = Attacks.BishopAttacks((int)bishopSquare, occupancy);
@@ -78,10 +78,10 @@ public class BishopAttacksTest
         // Assert
         foreach (var attackedSquare in attackedSquares)
         {
-            Assert.True(attacks.GetBit(attackedSquare));
-            attacks.PopBit(attackedSquare);
+            Assert.True(attacks.GetBit((int)attackedSquare));
+            attacks.PopBit((int)attackedSquare);
         }
 
-        Assert.AreEqual(default(BitBoard), attacks);
+        Assert.AreEqual(default(Bitboard), attacks);
     }
 }

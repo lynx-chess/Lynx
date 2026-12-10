@@ -21,20 +21,22 @@ public sealed class PositionCommand
 
     private static readonly Logger _logger = LogManager.GetCurrentClassLogger();
 
-    public static bool TryParseLastMove(string positionCommand, Game game, [NotNullWhen(true)] out Move? lastMove)
+    public static unsafe bool TryParseLastMove(string positionCommand, Game game, [NotNullWhen(true)] out Move? lastMove)
     {
         var moveString = positionCommand
                 .Split(' ', StringSplitOptions.RemoveEmptyEntries)[^1];
 
         Span<Move> movePool = stackalloc Move[Constants.MaxNumberOfPseudolegalMovesInAPosition];
 
-        Span<BitBoard> attacks = stackalloc BitBoard[12];
-        Span<BitBoard> attacksBySide = stackalloc BitBoard[2];
-        var evaluationContext = new EvaluationContext(attacks, attacksBySide);
+        Span<Bitboard> buffer = stackalloc Bitboard[EvaluationContext.RequiredBufferSize];
+        var evaluationContext = new EvaluationContext(buffer);
+
+        var opposideSide = Utils.OppositeSide((int)game.CurrentPosition.Side);
+        var oppositeSideAttacks = evaluationContext.AttacksBySide[opposideSide];
 
         if (!MoveExtensions.TryParseFromUCIString(
             moveString,
-            MoveGenerator.GenerateAllMoves(game.CurrentPosition, ref evaluationContext, movePool),
+            MoveGenerator.GenerateAllMoves(game.CurrentPosition, movePool, oppositeSideAttacks),
             out lastMove))
         {
             _logger.Warn("Error parsing last move {0} from position command {1}", lastMove, positionCommand);

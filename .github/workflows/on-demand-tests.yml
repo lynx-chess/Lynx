@@ -5,6 +5,7 @@ on:
     inputs:
       test_pattern:
         description: 'Test --filter pattern'
+        type: string
         default: '*'
         required: false
 
@@ -15,23 +16,23 @@ jobs:
 
     strategy:
       matrix:
-        os: [ubuntu-latest, windows-latest, macOS-latest, macos-13]
+        os: [ubuntu-latest, windows-latest, macOS-latest, macOS-15-intel]
       fail-fast: false
 
     env:
-      DOTNET_VERSION: 9.0.x
+      DOTNET_VERSION: 11.0.x
       DOTNET_CLI_TELEMETRY_OPTOUT: 1
 
     steps:
-    - uses: actions/checkout@v6
+    - uses: actions/checkout@v7
 
     - name: Setup .NET
-      uses: actions/setup-dotnet@v5
+      uses: actions/setup-dotnet@v6
       with:
         dotnet-version: ${{ env.DOTNET_VERSION }}
 
     - name: Nuget cache
-      uses: actions/cache@v4
+      uses: actions/cache@v6
       with:
         path:
           ~/.nuget/packages

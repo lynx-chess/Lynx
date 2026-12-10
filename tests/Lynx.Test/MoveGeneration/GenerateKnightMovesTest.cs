@@ -8,21 +8,16 @@ public class GenerateKnightMovesTest
     private static IEnumerable<Move> GenerateKnightMoves(Position position)
     {
         Span<Move> moves = stackalloc Move[Constants.MaxNumberOfPseudolegalMovesInAPosition];
-        Span<BitBoard> attacks = stackalloc BitBoard[12];
-        Span<BitBoard> attacksBySide = stackalloc BitBoard[2];
-        var evaluationContext = new EvaluationContext(attacks, attacksBySide);
 
-        return MoveGenerator.GenerateAllMoves(position, ref evaluationContext, moves).ToArray().Where(m => m.Piece() == (int)Piece.N || m.Piece() == (int)Piece.n);
+        return MoveGenerator.GenerateAllMoves(position, moves).ToArray().Where(m => m.Piece() == (int)Piece.N || m.Piece() == (int)Piece.n);
     }
 
-    private static IEnumerable<Move> GenerateKnightCaptures(Position position)
+    private static unsafe IEnumerable<Move> GenerateKnightCaptures(Position position)
     {
-        Span<Move> moves = stackalloc Move[Constants.MaxNumberOfPseudolegalMovesInAPosition];
-        Span<BitBoard> attacks = stackalloc BitBoard[12];
-        Span<BitBoard> attacksBySide = stackalloc BitBoard[2];
-        var evaluationContext = new EvaluationContext(attacks, attacksBySide);
+        Move* moves = stackalloc Move[Constants.MaxNumberOfPseudolegalMovesInAPosition];
+        var count = MoveGenerator.GenerateAllCaptures(position, moves, Constants.MaxNumberOfPseudolegalMovesInAPosition);
 
-        return MoveGenerator.GenerateAllCaptures(position, ref evaluationContext, moves).ToArray().Where(m => m.Piece() == (int)Piece.N || m.Piece() == (int)Piece.n);
+        return new Span<Move>(moves, count).ToArray().Where(m => m.Piece() == (int)Piece.N || m.Piece() == (int)Piece.n);
     }
 
     [TestCase(Constants.InitialPositionFEN, 4)]
@@ -60,7 +55,7 @@ public class GenerateKnightMovesTest
     public void KnightMoves_White()
     {
         var position = new Position(Constants.TrickyTestPositionFEN);
-        var offset = Utils.PieceOffset(position.Side);
+        var offset = Utils.PieceOffset((int)position.Side);
         var piece = (int)Piece.N + offset;
         var moves = GenerateKnightMoves(position);
 
@@ -129,7 +124,7 @@ public class GenerateKnightMovesTest
     public void KnightMoves_Black()
     {
         var position = new Position(Constants.TrickyTestPositionReversedFEN);
-        var offset = Utils.PieceOffset(position.Side);
+        var offset = Utils.PieceOffset((int)position.Side);
         var piece = (int)Piece.N + offset;
         var moves = GenerateKnightMoves(position);
 
@@ -194,7 +189,7 @@ public class GenerateKnightMovesTest
     public void KnightMoves_CapturesOnly_White()
     {
         var position = new Position(Constants.TrickyTestPositionFEN);
-        var offset = Utils.PieceOffset(position.Side);
+        var offset = Utils.PieceOffset((int)position.Side);
         var piece = (int)Piece.N + offset;
         var moves = GenerateKnightCaptures(position);
 
@@ -231,7 +226,7 @@ public class GenerateKnightMovesTest
     public void KnightMoves_CapturesOnly_Black()
     {
         var position = new Position(Constants.TrickyTestPositionReversedFEN);
-        var offset = Utils.PieceOffset(position.Side);
+        var offset = Utils.PieceOffset((int)position.Side);
         var piece = (int)Piece.N + offset;
         var moves = GenerateKnightCaptures(position);
 

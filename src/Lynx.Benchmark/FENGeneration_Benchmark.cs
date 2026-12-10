@@ -350,12 +350,12 @@ internal struct StructCustomPosition
     /// <summary>
     /// Use <see cref="Piece"/> as index
     /// </summary>
-    public BitBoard[] PieceBitBoards { get; }
+    public Bitboard[] PieceBitboards { get; }
 
     /// <summary>
     /// Black, White, Both
     /// </summary>
-    public BitBoard[] OccupancyBitBoards { get; }
+    public Bitboard[] OccupancyBitboards { get; }
 
     public Side Side { get; }
 
@@ -367,10 +367,12 @@ internal struct StructCustomPosition
     {
         _fen = fen;
 
-        var parsedFEN = FENParser.ParseFEN(fen);
+        var pieceBitboards = new Bitboard[Position.PieceBitboardsLength];
+        var occupancyBitboards = new Bitboard[Position.OccupancyBitboardsLength];
+        var parsedFEN = FENParser.ParseFEN(fen, pieceBitboards, occupancyBitboards, stackalloc int[Position.BoardLength]);
 
-        PieceBitBoards = parsedFEN.PieceBitBoards;
-        OccupancyBitBoards = parsedFEN.OccupancyBitBoards;
+        PieceBitboards = pieceBitboards;
+        OccupancyBitboards = occupancyBitboards;
         Side = parsedFEN.Side;
         Castle = parsedFEN.Castle;
         EnPassant = parsedFEN.EnPassant;
@@ -383,11 +385,11 @@ internal struct StructCustomPosition
     {
         _fen = position.FEN;
 
-        PieceBitBoards = new BitBoard[12];
-        Array.Copy(position.PieceBitBoards, PieceBitBoards, position.PieceBitBoards.Length);
+        PieceBitboards = new Bitboard[12];
+        Array.Copy(position.PieceBitboards, PieceBitboards, position.PieceBitboards.Length);
 
-        OccupancyBitBoards = new BitBoard[3];
-        Array.Copy(position.OccupancyBitBoards, OccupancyBitBoards, position.OccupancyBitBoards.Length);
+        OccupancyBitboards = new Bitboard[3];
+        Array.Copy(position.OccupancyBitboards, OccupancyBitboards, position.OccupancyBitboards.Length);
 
         Side = position.Side;
         Castle = position.Castle;
@@ -398,8 +400,8 @@ internal struct StructCustomPosition
     {
         _fen = null;
         var oldSide = Side;
-        var offset = Utils.PieceOffset(oldSide);
-        var oppositeSide = Utils.OppositeSide(oldSide);
+        var offset = Utils.PieceOffset((int)oldSide);
+        var oppositeSide = Utils.OppositeSide((int)oldSide);
 
         int sourceSquare = move.SourceSquare();
         int targetSquare = move.TargetSquare();
@@ -414,11 +416,11 @@ internal struct StructCustomPosition
 
         EnPassant = BoardSquare.noSquare;
 
-        PieceBitBoards[piece].PopBit(sourceSquare);
-        OccupancyBitBoards[(int)Side].PopBit(sourceSquare);
+        PieceBitboards[piece].PopBit(sourceSquare);
+        OccupancyBitboards[(int)Side].PopBit(sourceSquare);
 
-        PieceBitBoards[newPiece].SetBit(targetSquare);
-        OccupancyBitBoards[(int)Side].SetBit(targetSquare);
+        PieceBitboards[newPiece].SetBit(targetSquare);
+        OccupancyBitboards[(int)Side].SetBit(targetSquare);
 
         if (move.CapturedPiece() != (int)Piece.None)
         {
@@ -428,60 +430,60 @@ internal struct StructCustomPosition
             if (move.IsEnPassant())
             {
                 var capturedPawnSquare = Constants.EnPassantCaptureSquares[targetSquare];
-                Utils.Assert(PieceBitBoards[oppositePawnIndex].GetBit(capturedPawnSquare), $"Expected {(Side)oppositeSide} pawn in {capturedPawnSquare}");
+                Utils.Assert(PieceBitboards[oppositePawnIndex].GetBit(capturedPawnSquare), $"Expected {(Side)oppositeSide} pawn in {capturedPawnSquare}");
 
-                PieceBitBoards[oppositePawnIndex].PopBit(capturedPawnSquare);
-                OccupancyBitBoards[oppositeSide].PopBit(capturedPawnSquare);
+                PieceBitboards[oppositePawnIndex].PopBit(capturedPawnSquare);
+                OccupancyBitboards[oppositeSide].PopBit(capturedPawnSquare);
             }
             else
             {
                 var limit = (int)Piece.K + oppositeSideOffset;
                 for (int pieceIndex = oppositePawnIndex; pieceIndex < limit; ++pieceIndex)
                 {
-                    if (PieceBitBoards[pieceIndex].GetBit(targetSquare))
+                    if (PieceBitboards[pieceIndex].GetBit(targetSquare))
                     {
-                        PieceBitBoards[pieceIndex].PopBit(targetSquare);
+                        PieceBitboards[pieceIndex].PopBit(targetSquare);
                         break;
                     }
                 }
 
-                OccupancyBitBoards[oppositeSide].PopBit(targetSquare);
+                OccupancyBitboards[oppositeSide].PopBit(targetSquare);
             }
         }
         else if (move.IsDoublePawnPush())
         {
-            var pawnPush = +8 - ((int)oldSide * 16);
+            var pawnPush = Utils.PawhPushSquare((int)oldSide);
             var enPassantSquare = sourceSquare + pawnPush;
 
             EnPassant = (BoardSquare)enPassantSquare;
         }
         else if (move.IsShortCastle())
         {
-            var rookSourceSquare = Utils.ShortCastleRookSourceSquare(oldSide);
-            var rookTargetSquare = Utils.ShortCastleRookTargetSquare(oldSide);
+            var rookSourceSquare = Utils.ShortCastleRookSourceSquare((int)oldSide);
+            var rookTargetSquare = Utils.ShortCastleRookTargetSquare((int)oldSide);
             var rookIndex = (int)Piece.R + offset;
 
-            PieceBitBoards[rookIndex].PopBit(rookSourceSquare);
-            OccupancyBitBoards[(int)Side].PopBit(rookSourceSquare);
+            PieceBitboards[rookIndex].PopBit(rookSourceSquare);
+            OccupancyBitboards[(int)Side].PopBit(rookSourceSquare);
 
-            PieceBitBoards[rookIndex].SetBit(rookTargetSquare);
-            OccupancyBitBoards[(int)Side].SetBit(rookTargetSquare);
+            PieceBitboards[rookIndex].SetBit(rookTargetSquare);
+            OccupancyBitboards[(int)Side].SetBit(rookTargetSquare);
         }
         else if (move.IsLongCastle())
         {
-            var rookSourceSquare = Utils.LongCastleRookSourceSquare(oldSide);
-            var rookTargetSquare = Utils.LongCastleRookTargetSquare(oldSide);
+            var rookSourceSquare = Utils.LongCastleRookSourceSquare((int)oldSide);
+            var rookTargetSquare = Utils.LongCastleRookTargetSquare((int)oldSide);
             var rookIndex = (int)Piece.R + offset;
 
-            PieceBitBoards[rookIndex].PopBit(rookSourceSquare);
-            OccupancyBitBoards[(int)Side].PopBit(rookSourceSquare);
+            PieceBitboards[rookIndex].PopBit(rookSourceSquare);
+            OccupancyBitboards[(int)Side].PopBit(rookSourceSquare);
 
-            PieceBitBoards[rookIndex].SetBit(rookTargetSquare);
-            OccupancyBitBoards[(int)Side].SetBit(rookTargetSquare);
+            PieceBitboards[rookIndex].SetBit(rookTargetSquare);
+            OccupancyBitboards[(int)Side].SetBit(rookTargetSquare);
         }
 
         Side = (Side)oppositeSide;
-        OccupancyBitBoards[(int)Side.Both] = OccupancyBitBoards[(int)Side.White] | OccupancyBitBoards[(int)Side.Black];
+        OccupancyBitboards[(int)Side.Both] = OccupancyBitboards[(int)Side.White] | OccupancyBitboards[(int)Side.Black];
 
         // Updating castling rights
         Castle &= Constants.CastlingRightsUpdateConstants[sourceSquare];
@@ -495,8 +497,8 @@ internal struct StructCustomPosition
 
     {
         var oldSide = Side;
-        var offset = Utils.PieceOffset(oldSide);
-        var oppositeSide = Utils.OppositeSide(oldSide);
+        var offset = Utils.PieceOffset((int)oldSide);
+        var oppositeSide = Utils.OppositeSide((int)oldSide);
 
         int sourceSquare = move.SourceSquare();
         int targetSquare = move.TargetSquare();
@@ -513,11 +515,11 @@ internal struct StructCustomPosition
 
         EnPassant = BoardSquare.noSquare;
 
-        PieceBitBoards[piece].PopBit(sourceSquare);
-        OccupancyBitBoards[(int)Side].PopBit(sourceSquare);
+        PieceBitboards[piece].PopBit(sourceSquare);
+        OccupancyBitboards[(int)Side].PopBit(sourceSquare);
 
-        PieceBitBoards[newPiece].SetBit(targetSquare);
-        OccupancyBitBoards[(int)Side].SetBit(targetSquare);
+        PieceBitboards[newPiece].SetBit(targetSquare);
+        OccupancyBitboards[(int)Side].SetBit(targetSquare);
 
         if (move.CapturedPiece() != (int)Piece.None)
         {
@@ -527,60 +529,60 @@ internal struct StructCustomPosition
             if (move.IsEnPassant())
             {
                 var capturedPawnSquare = Constants.EnPassantCaptureSquares[targetSquare];
-                Utils.Assert(PieceBitBoards[oppositePawnIndex].GetBit(capturedPawnSquare), $"Expected {(Side)oppositeSide} pawn in {capturedPawnSquare}");
+                Utils.Assert(PieceBitboards[oppositePawnIndex].GetBit(capturedPawnSquare), $"Expected {(Side)oppositeSide} pawn in {capturedPawnSquare}");
 
-                PieceBitBoards[oppositePawnIndex].PopBit(capturedPawnSquare);
-                OccupancyBitBoards[oppositeSide].PopBit(capturedPawnSquare);
+                PieceBitboards[oppositePawnIndex].PopBit(capturedPawnSquare);
+                OccupancyBitboards[oppositeSide].PopBit(capturedPawnSquare);
             }
             else
             {
                 var limit = (int)Piece.K + oppositeSideOffset;
                 for (int pieceIndex = oppositePawnIndex; pieceIndex < limit; ++pieceIndex)
                 {
-                    if (PieceBitBoards[pieceIndex].GetBit(targetSquare))
+                    if (PieceBitboards[pieceIndex].GetBit(targetSquare))
                     {
-                        PieceBitBoards[pieceIndex].PopBit(targetSquare);
+                        PieceBitboards[pieceIndex].PopBit(targetSquare);
                         break;
                     }
                 }
 
-                OccupancyBitBoards[oppositeSide].PopBit(targetSquare);
+                OccupancyBitboards[oppositeSide].PopBit(targetSquare);
             }
         }
         else if (move.IsDoublePawnPush())
         {
-            var pawnPush = +8 - ((int)oldSide * 16);
+            var pawnPush = Utils.PawhPushSquare((int)oldSide);
             var enPassantSquare = sourceSquare + pawnPush;
 
             EnPassant = (BoardSquare)enPassantSquare;
         }
         else if (move.IsShortCastle())
         {
-            var rookSourceSquare = Utils.ShortCastleRookSourceSquare(oldSide);
-            var rookTargetSquare = Utils.ShortCastleRookTargetSquare(oldSide);
+            var rookSourceSquare = Utils.ShortCastleRookSourceSquare((int)oldSide);
+            var rookTargetSquare = Utils.ShortCastleRookTargetSquare((int)oldSide);
             var rookIndex = (int)Piece.R + offset;
 
-            PieceBitBoards[rookIndex].PopBit(rookSourceSquare);
-            OccupancyBitBoards[(int)Side].PopBit(rookSourceSquare);
+            PieceBitboards[rookIndex].PopBit(rookSourceSquare);
+            OccupancyBitboards[(int)Side].PopBit(rookSourceSquare);
 
-            PieceBitBoards[rookIndex].SetBit(rookTargetSquare);
-            OccupancyBitBoards[(int)Side].SetBit(rookTargetSquare);
+            PieceBitboards[rookIndex].SetBit(rookTargetSquare);
+            OccupancyBitboards[(int)Side].SetBit(rookTargetSquare);
         }
         else if (move.IsLongCastle())
         {
-            var rookSourceSquare = Utils.LongCastleRookSourceSquare(oldSide);
-            var rookTargetSquare = Utils.LongCastleRookTargetSquare(oldSide);
+            var rookSourceSquare = Utils.LongCastleRookSourceSquare((int)oldSide);
+            var rookTargetSquare = Utils.LongCastleRookTargetSquare((int)oldSide);
             var rookIndex = (int)Piece.R + offset;
 
-            PieceBitBoards[rookIndex].PopBit(rookSourceSquare);
-            OccupancyBitBoards[(int)Side].PopBit(rookSourceSquare);
+            PieceBitboards[rookIndex].PopBit(rookSourceSquare);
+            OccupancyBitboards[(int)Side].PopBit(rookSourceSquare);
 
-            PieceBitBoards[rookIndex].SetBit(rookTargetSquare);
-            OccupancyBitBoards[(int)Side].SetBit(rookTargetSquare);
+            PieceBitboards[rookIndex].SetBit(rookTargetSquare);
+            OccupancyBitboards[(int)Side].SetBit(rookTargetSquare);
         }
 
         Side = (Side)oppositeSide;
-        OccupancyBitBoards[(int)Side.Both] = OccupancyBitBoards[(int)Side.White] | OccupancyBitBoards[(int)Side.Black];
+        OccupancyBitboards[(int)Side.Both] = OccupancyBitboards[(int)Side.White] | OccupancyBitboards[(int)Side.Black];
 
         // Updating castling rights
         Castle &= Constants.CastlingRightsUpdateConstants[sourceSquare];
@@ -602,7 +604,7 @@ internal struct StructCustomPosition
             int foundPiece = -1;
             for (var pieceBoardIndex = 0; pieceBoardIndex < 12; ++pieceBoardIndex)
             {
-                if (PieceBitBoards[pieceBoardIndex].GetBit(square))
+                if (PieceBitboards[pieceBoardIndex].GetBit(square))
                 {
                     foundPiece = pieceBoardIndex;
                     break;
@@ -691,12 +693,12 @@ internal readonly struct ReadonlyStructCustomPosition
     /// <summary>
     /// Use <see cref="Piece"/> as index
     /// </summary>
-    public BitBoard[] PieceBitBoards { get; }
+    public Bitboard[] PieceBitboards { get; }
 
     /// <summary>
     /// Black, White, Both
     /// </summary>
-    public BitBoard[] OccupancyBitBoards { get; }
+    public Bitboard[] OccupancyBitboards { get; }
 
     public Side Side { get; }
 
@@ -708,10 +710,12 @@ internal readonly struct ReadonlyStructCustomPosition
     {
         FEN = fen;
 
-        var parsedFEN = FENParser.ParseFEN(fen);
+        var pieceBitboards = new Bitboard[Position.PieceBitboardsLength];
+        var occupancyBitboards = new Bitboard[Position.OccupancyBitboardsLength];
+        var parsedFEN = FENParser.ParseFEN(fen, pieceBitboards, occupancyBitboards, stackalloc int[Position.BoardLength]);
 
-        PieceBitBoards = parsedFEN.PieceBitBoards;
-        OccupancyBitBoards = parsedFEN.OccupancyBitBoards;
+        PieceBitboards = pieceBitboards;
+        OccupancyBitboards = occupancyBitboards;
         Side = parsedFEN.Side;
         Castle = parsedFEN.Castle;
         EnPassant = parsedFEN.EnPassant;
@@ -724,11 +728,11 @@ internal readonly struct ReadonlyStructCustomPosition
     {
         FEN = position.FEN;
 
-        PieceBitBoards = new BitBoard[12];
-        Array.Copy(position.PieceBitBoards, PieceBitBoards, position.PieceBitBoards.Length);
+        PieceBitboards = new Bitboard[12];
+        Array.Copy(position.PieceBitboards, PieceBitboards, position.PieceBitboards.Length);
 
-        OccupancyBitBoards = new BitBoard[3];
-        Array.Copy(position.OccupancyBitBoards, OccupancyBitBoards, position.OccupancyBitBoards.Length);
+        OccupancyBitboards = new Bitboard[3];
+        Array.Copy(position.OccupancyBitboards, OccupancyBitboards, position.OccupancyBitboards.Length);
 
         Side = position.Side;
         Castle = position.Castle;
@@ -738,8 +742,8 @@ internal readonly struct ReadonlyStructCustomPosition
     public ReadonlyStructCustomPosition(ReadonlyStructCustomPosition position, Move move) : this(position)
     {
         var oldSide = Side;
-        var offset = Utils.PieceOffset(oldSide);
-        var oppositeSide = Utils.OppositeSide(oldSide);
+        var offset = Utils.PieceOffset((int)oldSide);
+        var oppositeSide = Utils.OppositeSide((int)oldSide);
 
         int sourceSquare = move.SourceSquare();
         int targetSquare = move.TargetSquare();
@@ -754,11 +758,11 @@ internal readonly struct ReadonlyStructCustomPosition
 
         EnPassant = BoardSquare.noSquare;
 
-        PieceBitBoards[piece].PopBit(sourceSquare);
-        OccupancyBitBoards[(int)Side].PopBit(sourceSquare);
+        PieceBitboards[piece].PopBit(sourceSquare);
+        OccupancyBitboards[(int)Side].PopBit(sourceSquare);
 
-        PieceBitBoards[newPiece].SetBit(targetSquare);
-        OccupancyBitBoards[(int)Side].SetBit(targetSquare);
+        PieceBitboards[newPiece].SetBit(targetSquare);
+        OccupancyBitboards[(int)Side].SetBit(targetSquare);
 
         if (move.CapturedPiece() != (int)Piece.None)
         {
@@ -768,60 +772,60 @@ internal readonly struct ReadonlyStructCustomPosition
             if (move.IsEnPassant())
             {
                 var capturedPawnSquare = Constants.EnPassantCaptureSquares[targetSquare];
-                Utils.Assert(PieceBitBoards[oppositePawnIndex].GetBit(capturedPawnSquare), $"Expected {(Side)oppositeSide} pawn in {capturedPawnSquare}");
+                Utils.Assert(PieceBitboards[oppositePawnIndex].GetBit(capturedPawnSquare), $"Expected {(Side)oppositeSide} pawn in {capturedPawnSquare}");
 
-                PieceBitBoards[oppositePawnIndex].PopBit(capturedPawnSquare);
-                OccupancyBitBoards[oppositeSide].PopBit(capturedPawnSquare);
+                PieceBitboards[oppositePawnIndex].PopBit(capturedPawnSquare);
+                OccupancyBitboards[oppositeSide].PopBit(capturedPawnSquare);
             }
             else
             {
                 var limit = (int)Piece.K + oppositeSideOffset;
                 for (int pieceIndex = oppositePawnIndex; pieceIndex < limit; ++pieceIndex)
                 {
-                    if (PieceBitBoards[pieceIndex].GetBit(targetSquare))
+                    if (PieceBitboards[pieceIndex].GetBit(targetSquare))
                     {
-                        PieceBitBoards[pieceIndex].PopBit(targetSquare);
+                        PieceBitboards[pieceIndex].PopBit(targetSquare);
                         break;
                     }
                 }
 
-                OccupancyBitBoards[oppositeSide].PopBit(targetSquare);
+                OccupancyBitboards[oppositeSide].PopBit(targetSquare);
             }
         }
         else if (move.IsDoublePawnPush())
         {
-            var pawnPush = +8 - ((int)oldSide * 16);
+            var pawnPush = Utils.PawhPushSquare((int)oldSide);
             var enPassantSquare = sourceSquare + pawnPush;
 
             EnPassant = (BoardSquare)enPassantSquare;
         }
         else if (move.IsShortCastle())
         {
-            var rookSourceSquare = Utils.ShortCastleRookSourceSquare(oldSide);
-            var rookTargetSquare = Utils.ShortCastleRookTargetSquare(oldSide);
+            var rookSourceSquare = Utils.ShortCastleRookSourceSquare((int)oldSide);
+            var rookTargetSquare = Utils.ShortCastleRookTargetSquare((int)oldSide);
             var rookIndex = (int)Piece.R + offset;
 
-            PieceBitBoards[rookIndex].PopBit(rookSourceSquare);
-            OccupancyBitBoards[(int)Side].PopBit(rookSourceSquare);
+            PieceBitboards[rookIndex].PopBit(rookSourceSquare);
+            OccupancyBitboards[(int)Side].PopBit(rookSourceSquare);
 
-            PieceBitBoards[rookIndex].SetBit(rookTargetSquare);
-            OccupancyBitBoards[(int)Side].SetBit(rookTargetSquare);
+            PieceBitboards[rookIndex].SetBit(rookTargetSquare);
+            OccupancyBitboards[(int)Side].SetBit(rookTargetSquare);
         }
         else if (move.IsLongCastle())
         {
-            var rookSourceSquare = Utils.LongCastleRookSourceSquare(oldSide);
-            var rookTargetSquare = Utils.LongCastleRookTargetSquare(oldSide);
+            var rookSourceSquare = Utils.LongCastleRookSourceSquare((int)oldSide);
+            var rookTargetSquare = Utils.LongCastleRookTargetSquare((int)oldSide);
             var rookIndex = (int)Piece.R + offset;
 
-            PieceBitBoards[rookIndex].PopBit(rookSourceSquare);
-            OccupancyBitBoards[(int)Side].PopBit(rookSourceSquare);
+            PieceBitboards[rookIndex].PopBit(rookSourceSquare);
+            OccupancyBitboards[(int)Side].PopBit(rookSourceSquare);
 
-            PieceBitBoards[rookIndex].SetBit(rookTargetSquare);
-            OccupancyBitBoards[(int)Side].SetBit(rookTargetSquare);
+            PieceBitboards[rookIndex].SetBit(rookTargetSquare);
+            OccupancyBitboards[(int)Side].SetBit(rookTargetSquare);
         }
 
         Side = (Side)oppositeSide;
-        OccupancyBitBoards[(int)Side.Both] = OccupancyBitBoards[(int)Side.White] | OccupancyBitBoards[(int)Side.Black];
+        OccupancyBitboards[(int)Side.Both] = OccupancyBitboards[(int)Side.White] | OccupancyBitboards[(int)Side.Black];
 
         // Updating castling rights
         Castle &= Constants.CastlingRightsUpdateConstants[sourceSquare];
@@ -836,8 +840,8 @@ internal readonly struct ReadonlyStructCustomPosition
     public ReadonlyStructCustomPosition(ReadonlyStructCustomPosition position, Move move, bool calculateFen) : this(position)
     {
         var oldSide = Side;
-        var offset = Utils.PieceOffset(oldSide);
-        var oppositeSide = Utils.OppositeSide(oldSide);
+        var offset = Utils.PieceOffset((int)oldSide);
+        var oppositeSide = Utils.OppositeSide((int)oldSide);
 
         int sourceSquare = move.SourceSquare();
         int targetSquare = move.TargetSquare();
@@ -854,11 +858,11 @@ internal readonly struct ReadonlyStructCustomPosition
 
         EnPassant = BoardSquare.noSquare;
 
-        PieceBitBoards[piece].PopBit(sourceSquare);
-        OccupancyBitBoards[(int)Side].PopBit(sourceSquare);
+        PieceBitboards[piece].PopBit(sourceSquare);
+        OccupancyBitboards[(int)Side].PopBit(sourceSquare);
 
-        PieceBitBoards[newPiece].SetBit(targetSquare);
-        OccupancyBitBoards[(int)Side].SetBit(targetSquare);
+        PieceBitboards[newPiece].SetBit(targetSquare);
+        OccupancyBitboards[(int)Side].SetBit(targetSquare);
 
         if (move.CapturedPiece() != (int)Piece.None)
         {
@@ -868,60 +872,60 @@ internal readonly struct ReadonlyStructCustomPosition
             if (move.IsEnPassant())
             {
                 var capturedPawnSquare = Constants.EnPassantCaptureSquares[targetSquare];
-                Utils.Assert(PieceBitBoards[oppositePawnIndex].GetBit(capturedPawnSquare), $"Expected {(Side)oppositeSide} pawn in {capturedPawnSquare}");
+                Utils.Assert(PieceBitboards[oppositePawnIndex].GetBit(capturedPawnSquare), $"Expected {(Side)oppositeSide} pawn in {capturedPawnSquare}");
 
-                PieceBitBoards[oppositePawnIndex].PopBit(capturedPawnSquare);
-                OccupancyBitBoards[oppositeSide].PopBit(capturedPawnSquare);
+                PieceBitboards[oppositePawnIndex].PopBit(capturedPawnSquare);
+                OccupancyBitboards[oppositeSide].PopBit(capturedPawnSquare);
             }
             else
             {
                 var limit = (int)Piece.K + oppositeSideOffset;
                 for (int pieceIndex = oppositePawnIndex; pieceIndex < limit; ++pieceIndex)
                 {
-                    if (PieceBitBoards[pieceIndex].GetBit(targetSquare))
+                    if (PieceBitboards[pieceIndex].GetBit(targetSquare))
                     {
-                        PieceBitBoards[pieceIndex].PopBit(targetSquare);
+                        PieceBitboards[pieceIndex].PopBit(targetSquare);
                         break;
                     }
                 }
 
-                OccupancyBitBoards[oppositeSide].PopBit(targetSquare);
+                OccupancyBitboards[oppositeSide].PopBit(targetSquare);
             }
         }
         else if (move.IsDoublePawnPush())
         {
-            var pawnPush = +8 - ((int)oldSide * 16);
+            var pawnPush = Utils.PawhPushSquare((int)oldSide);
             var enPassantSquare = sourceSquare + pawnPush;
 
             EnPassant = (BoardSquare)enPassantSquare;
         }
         else if (move.IsShortCastle())
         {
-            var rookSourceSquare = Utils.ShortCastleRookSourceSquare(oldSide);
-            var rookTargetSquare = Utils.ShortCastleRookTargetSquare(oldSide);
+            var rookSourceSquare = Utils.ShortCastleRookSourceSquare((int)oldSide);
+            var rookTargetSquare = Utils.ShortCastleRookTargetSquare((int)oldSide);
             var rookIndex = (int)Piece.R + offset;
 
-            PieceBitBoards[rookIndex].PopBit(rookSourceSquare);
-            OccupancyBitBoards[(int)Side].PopBit(rookSourceSquare);
+            PieceBitboards[rookIndex].PopBit(rookSourceSquare);
+            OccupancyBitboards[(int)Side].PopBit(rookSourceSquare);
 
-            PieceBitBoards[rookIndex].SetBit(rookTargetSquare);
-            OccupancyBitBoards[(int)Side].SetBit(rookTargetSquare);
+            PieceBitboards[rookIndex].SetBit(rookTargetSquare);
+            OccupancyBitboards[(int)Side].SetBit(rookTargetSquare);
         }
         else if (move.IsLongCastle())
         {
-            var rookSourceSquare = Utils.LongCastleRookSourceSquare(oldSide);
-            var rookTargetSquare = Utils.LongCastleRookTargetSquare(oldSide);
+            var rookSourceSquare = Utils.LongCastleRookSourceSquare((int)oldSide);
+            var rookTargetSquare = Utils.LongCastleRookTargetSquare((int)oldSide);
             var rookIndex = (int)Piece.R + offset;
 
-            PieceBitBoards[rookIndex].PopBit(rookSourceSquare);
-            OccupancyBitBoards[(int)Side].PopBit(rookSourceSquare);
+            PieceBitboards[rookIndex].PopBit(rookSourceSquare);
+            OccupancyBitboards[(int)Side].PopBit(rookSourceSquare);
 
-            PieceBitBoards[rookIndex].SetBit(rookTargetSquare);
-            OccupancyBitBoards[(int)Side].SetBit(rookTargetSquare);
+            PieceBitboards[rookIndex].SetBit(rookTargetSquare);
+            OccupancyBitboards[(int)Side].SetBit(rookTargetSquare);
         }
 
         Side = (Side)oppositeSide;
-        OccupancyBitBoards[(int)Side.Both] = OccupancyBitBoards[(int)Side.White] | OccupancyBitBoards[(int)Side.Black];
+        OccupancyBitboards[(int)Side.Both] = OccupancyBitboards[(int)Side.White] | OccupancyBitboards[(int)Side.Black];
 
         // Updating castling rights
         Castle &= Constants.CastlingRightsUpdateConstants[sourceSquare];
@@ -943,7 +947,7 @@ internal readonly struct ReadonlyStructCustomPosition
             int foundPiece = -1;
             for (var pieceBoardIndex = 0; pieceBoardIndex < 12; ++pieceBoardIndex)
             {
-                if (PieceBitBoards[pieceBoardIndex].GetBit(square))
+                if (PieceBitboards[pieceBoardIndex].GetBit(square))
                 {
                     foundPiece = pieceBoardIndex;
                     break;
@@ -1038,12 +1042,12 @@ internal class ClassCustomPosition
     /// <summary>
     /// Use <see cref="Piece"/> as index
     /// </summary>
-    public BitBoard[] PieceBitBoards { get; }
+    public Bitboard[] PieceBitboards { get; }
 
     /// <summary>
     /// Black, White, Both
     /// </summary>
-    public BitBoard[] OccupancyBitBoards { get; }
+    public Bitboard[] OccupancyBitboards { get; }
 
     public Side Side { get; }
 
@@ -1055,10 +1059,12 @@ internal class ClassCustomPosition
     {
         _fen = fen;
 
-        var parsedFEN = FENParser.ParseFEN(fen);
+        var pieceBitboards = new Bitboard[Position.PieceBitboardsLength];
+        var occupancyBitboards = new Bitboard[Position.OccupancyBitboardsLength];
+        var parsedFEN = FENParser.ParseFEN(fen, pieceBitboards, occupancyBitboards, stackalloc int[Position.BoardLength]);
 
-        PieceBitBoards = parsedFEN.PieceBitBoards;
-        OccupancyBitBoards = parsedFEN.OccupancyBitBoards;
+        PieceBitboards = pieceBitboards;
+        OccupancyBitboards = occupancyBitboards;
         Side = parsedFEN.Side;
         Castle = parsedFEN.Castle;
         EnPassant = parsedFEN.EnPassant;
@@ -1071,11 +1077,11 @@ internal class ClassCustomPosition
     {
         _fen = position.FEN;
 
-        PieceBitBoards = new BitBoard[12];
-        Array.Copy(position.PieceBitBoards, PieceBitBoards, position.PieceBitBoards.Length);
+        PieceBitboards = new Bitboard[12];
+        Array.Copy(position.PieceBitboards, PieceBitboards, position.PieceBitboards.Length);
 
-        OccupancyBitBoards = new BitBoard[3];
-        Array.Copy(position.OccupancyBitBoards, OccupancyBitBoards, position.OccupancyBitBoards.Length);
+        OccupancyBitboards = new Bitboard[3];
+        Array.Copy(position.OccupancyBitboards, OccupancyBitboards, position.OccupancyBitboards.Length);
 
         Side = position.Side;
         Castle = position.Castle;
@@ -1086,8 +1092,8 @@ internal class ClassCustomPosition
     {
         _fen = null;
         var oldSide = Side;
-        var offset = Utils.PieceOffset(oldSide);
-        var oppositeSide = Utils.OppositeSide(oldSide);
+        var offset = Utils.PieceOffset((int)oldSide);
+        var oppositeSide = Utils.OppositeSide((int)oldSide);
 
         int sourceSquare = move.SourceSquare();
         int targetSquare = move.TargetSquare();
@@ -1102,11 +1108,11 @@ internal class ClassCustomPosition
 
         EnPassant = BoardSquare.noSquare;
 
-        PieceBitBoards[piece].PopBit(sourceSquare);
-        OccupancyBitBoards[(int)Side].PopBit(sourceSquare);
+        PieceBitboards[piece].PopBit(sourceSquare);
+        OccupancyBitboards[(int)Side].PopBit(sourceSquare);
 
-        PieceBitBoards[newPiece].SetBit(targetSquare);
-        OccupancyBitBoards[(int)Side].SetBit(targetSquare);
+        PieceBitboards[newPiece].SetBit(targetSquare);
+        OccupancyBitboards[(int)Side].SetBit(targetSquare);
 
         if (move.CapturedPiece() != (int)Piece.None)
         {
@@ -1116,60 +1122,60 @@ internal class ClassCustomPosition
             if (move.IsEnPassant())
             {
                 var capturedPawnSquare = Constants.EnPassantCaptureSquares[targetSquare];
-                Utils.Assert(PieceBitBoards[oppositePawnIndex].GetBit(capturedPawnSquare), $"Expected {(Side)oppositeSide} pawn in {capturedPawnSquare}");
+                Utils.Assert(PieceBitboards[oppositePawnIndex].GetBit(capturedPawnSquare), $"Expected {(Side)oppositeSide} pawn in {capturedPawnSquare}");
 
-                PieceBitBoards[oppositePawnIndex].PopBit(capturedPawnSquare);
-                OccupancyBitBoards[oppositeSide].PopBit(capturedPawnSquare);
+                PieceBitboards[oppositePawnIndex].PopBit(capturedPawnSquare);
+                OccupancyBitboards[oppositeSide].PopBit(capturedPawnSquare);
             }
             else
             {
                 var limit = (int)Piece.K + oppositeSideOffset;
                 for (int pieceIndex = oppositePawnIndex; pieceIndex < limit; ++pieceIndex)
                 {
-                    if (PieceBitBoards[pieceIndex].GetBit(targetSquare))
+                    if (PieceBitboards[pieceIndex].GetBit(targetSquare))
                     {
-                        PieceBitBoards[pieceIndex].PopBit(targetSquare);
+                        PieceBitboards[pieceIndex].PopBit(targetSquare);
                         break;
                     }
                 }
 
-                OccupancyBitBoards[oppositeSide].PopBit(targetSquare);
+                OccupancyBitboards[oppositeSide].PopBit(targetSquare);
             }
         }
         else if (move.IsDoublePawnPush())
         {
-            var pawnPush = +8 - ((int)oldSide * 16);
+            var pawnPush = Utils.PawhPushSquare((int)oldSide);
             var enPassantSquare = sourceSquare + pawnPush;
 
             EnPassant = (BoardSquare)enPassantSquare;
         }
         else if (move.IsShortCastle())
         {
-            var rookSourceSquare = Utils.ShortCastleRookSourceSquare(oldSide);
-            var rookTargetSquare = Utils.ShortCastleRookTargetSquare(oldSide);
+            var rookSourceSquare = Utils.ShortCastleRookSourceSquare((int)oldSide);
+            var rookTargetSquare = Utils.ShortCastleRookTargetSquare((int)oldSide);
             var rookIndex = (int)Piece.R + offset;
 
-            PieceBitBoards[rookIndex].PopBit(rookSourceSquare);
-            OccupancyBitBoards[(int)Side].PopBit(rookSourceSquare);
+            PieceBitboards[rookIndex].PopBit(rookSourceSquare);
+            OccupancyBitboards[(int)Side].PopBit(rookSourceSquare);
 
-            PieceBitBoards[rookIndex].SetBit(rookTargetSquare);
-            OccupancyBitBoards[(int)Side].SetBit(rookTargetSquare);
+            PieceBitboards[rookIndex].SetBit(rookTargetSquare);
+            OccupancyBitboards[(int)Side].SetBit(rookTargetSquare);
         }
         else if (move.IsLongCastle())
         {
-            var rookSourceSquare = Utils.LongCastleRookSourceSquare(oldSide);
-            var rookTargetSquare = Utils.LongCastleRookTargetSquare(oldSide);
+            var rookSourceSquare = Utils.LongCastleRookSourceSquare((int)oldSide);
+            var rookTargetSquare = Utils.LongCastleRookTargetSquare((int)oldSide);
             var rookIndex = (int)Piece.R + offset;
 
-            PieceBitBoards[rookIndex].PopBit(rookSourceSquare);
-            OccupancyBitBoards[(int)Side].PopBit(rookSourceSquare);
+            PieceBitboards[rookIndex].PopBit(rookSourceSquare);
+            OccupancyBitboards[(int)Side].PopBit(rookSourceSquare);
 
-            PieceBitBoards[rookIndex].SetBit(rookTargetSquare);
-            OccupancyBitBoards[(int)Side].SetBit(rookTargetSquare);
+            PieceBitboards[rookIndex].SetBit(rookTargetSquare);
+            OccupancyBitboards[(int)Side].SetBit(rookTargetSquare);
         }
 
         Side = (Side)oppositeSide;
-        OccupancyBitBoards[(int)Side.Both] = OccupancyBitBoards[(int)Side.White] | OccupancyBitBoards[(int)Side.Black];
+        OccupancyBitboards[(int)Side.Both] = OccupancyBitboards[(int)Side.White] | OccupancyBitboards[(int)Side.Black];
 
         // Updating castling rights
         Castle &= Constants.CastlingRightsUpdateConstants[sourceSquare];
@@ -1182,8 +1188,8 @@ internal class ClassCustomPosition
     public ClassCustomPosition(ClassCustomPosition position, Move move, bool calculateFen) : this(position)
     {
         var oldSide = Side;
-        var offset = Utils.PieceOffset(oldSide);
-        var oppositeSide = Utils.OppositeSide(oldSide);
+        var offset = Utils.PieceOffset((int)oldSide);
+        var oppositeSide = Utils.OppositeSide((int)oldSide);
 
         int sourceSquare = move.SourceSquare();
         int targetSquare = move.TargetSquare();
@@ -1200,11 +1206,11 @@ internal class ClassCustomPosition
 
         EnPassant = BoardSquare.noSquare;
 
-        PieceBitBoards[piece].PopBit(sourceSquare);
-        OccupancyBitBoards[(int)Side].PopBit(sourceSquare);
+        PieceBitboards[piece].PopBit(sourceSquare);
+        OccupancyBitboards[(int)Side].PopBit(sourceSquare);
 
-        PieceBitBoards[newPiece].SetBit(targetSquare);
-        OccupancyBitBoards[(int)Side].SetBit(targetSquare);
+        PieceBitboards[newPiece].SetBit(targetSquare);
+        OccupancyBitboards[(int)Side].SetBit(targetSquare);
 
         if (move.CapturedPiece() != (int)Piece.None)
         {
@@ -1214,60 +1220,60 @@ internal class ClassCustomPosition
             if (move.IsEnPassant())
             {
                 var capturedPawnSquare = Constants.EnPassantCaptureSquares[targetSquare];
-                Utils.Assert(PieceBitBoards[oppositePawnIndex].GetBit(capturedPawnSquare), $"Expected {(Side)oppositeSide} pawn in {capturedPawnSquare}");
+                Utils.Assert(PieceBitboards[oppositePawnIndex].GetBit(capturedPawnSquare), $"Expected {(Side)oppositeSide} pawn in {capturedPawnSquare}");
 
-                PieceBitBoards[oppositePawnIndex].PopBit(capturedPawnSquare);
-                OccupancyBitBoards[oppositeSide].PopBit(capturedPawnSquare);
+                PieceBitboards[oppositePawnIndex].PopBit(capturedPawnSquare);
+                OccupancyBitboards[oppositeSide].PopBit(capturedPawnSquare);
             }
             else
             {
                 var limit = (int)Piece.K + oppositeSideOffset;
                 for (int pieceIndex = oppositePawnIndex; pieceIndex < limit; ++pieceIndex)
                 {
-                    if (PieceBitBoards[pieceIndex].GetBit(targetSquare))
+                    if (PieceBitboards[pieceIndex].GetBit(targetSquare))
                     {
-                        PieceBitBoards[pieceIndex].PopBit(targetSquare);
+                        PieceBitboards[pieceIndex].PopBit(targetSquare);
                         break;
                     }
                 }
 
-                OccupancyBitBoards[oppositeSide].PopBit(targetSquare);
+                OccupancyBitboards[oppositeSide].PopBit(targetSquare);
             }
         }
         else if (move.IsDoublePawnPush())
         {
-            var pawnPush = +8 - ((int)oldSide * 16);
+            var pawnPush = Utils.PawhPushSquare((int)oldSide);
             var enPassantSquare = sourceSquare + pawnPush;
 
             EnPassant = (BoardSquare)enPassantSquare;
         }
         else if (move.IsShortCastle())
         {
-            var rookSourceSquare = Utils.ShortCastleRookSourceSquare(oldSide);
-            var rookTargetSquare = Utils.ShortCastleRookTargetSquare(oldSide);
+            var rookSourceSquare = Utils.ShortCastleRookSourceSquare((int)oldSide);
+            var rookTargetSquare = Utils.ShortCastleRookTargetSquare((int)oldSide);
             var rookIndex = (int)Piece.R + offset;
 
-            PieceBitBoards[rookIndex].PopBit(rookSourceSquare);
-            OccupancyBitBoards[(int)Side].PopBit(rookSourceSquare);
+            PieceBitboards[rookIndex].PopBit(rookSourceSquare);
+            OccupancyBitboards[(int)Side].PopBit(rookSourceSquare);
 
-            PieceBitBoards[rookIndex].SetBit(rookTargetSquare);
-            OccupancyBitBoards[(int)Side].SetBit(rookTargetSquare);
+            PieceBitboards[rookIndex].SetBit(rookTargetSquare);
+            OccupancyBitboards[(int)Side].SetBit(rookTargetSquare);
         }
         else if (move.IsLongCastle())
         {
-            var rookSourceSquare = Utils.LongCastleRookSourceSquare(oldSide);
-            var rookTargetSquare = Utils.LongCastleRookTargetSquare(oldSide);
+            var rookSourceSquare = Utils.LongCastleRookSourceSquare((int)oldSide);
+            var rookTargetSquare = Utils.LongCastleRookTargetSquare((int)oldSide);
             var rookIndex = (int)Piece.R + offset;
 
-            PieceBitBoards[rookIndex].PopBit(rookSourceSquare);
-            OccupancyBitBoards[(int)Side].PopBit(rookSourceSquare);
+            PieceBitboards[rookIndex].PopBit(rookSourceSquare);
+            OccupancyBitboards[(int)Side].PopBit(rookSourceSquare);
 
-            PieceBitBoards[rookIndex].SetBit(rookTargetSquare);
-            OccupancyBitBoards[(int)Side].SetBit(rookTargetSquare);
+            PieceBitboards[rookIndex].SetBit(rookTargetSquare);
+            OccupancyBitboards[(int)Side].SetBit(rookTargetSquare);
         }
 
         Side = (Side)oppositeSide;
-        OccupancyBitBoards[(int)Side.Both] = OccupancyBitBoards[(int)Side.White] | OccupancyBitBoards[(int)Side.Black];
+        OccupancyBitboards[(int)Side.Both] = OccupancyBitboards[(int)Side.White] | OccupancyBitboards[(int)Side.Black];
 
         // Updating castling rights
         Castle &= Constants.CastlingRightsUpdateConstants[sourceSquare];
@@ -1289,7 +1295,7 @@ internal class ClassCustomPosition
             int foundPiece = -1;
             for (var pieceBoardIndex = 0; pieceBoardIndex < 12; ++pieceBoardIndex)
             {
-                if (PieceBitBoards[pieceBoardIndex].GetBit(square))
+                if (PieceBitboards[pieceBoardIndex].GetBit(square))
                 {
                     foundPiece = pieceBoardIndex;
                     break;
@@ -1384,12 +1390,12 @@ internal record class RecordClassCustomPosition
     /// <summary>
     /// Use <see cref="Piece"/> as index
     /// </summary>
-    public BitBoard[] PieceBitBoards { get; }
+    public Bitboard[] PieceBitboards { get; }
 
     /// <summary>
     /// Black, White, Both
     /// </summary>
-    public BitBoard[] OccupancyBitBoards { get; }
+    public Bitboard[] OccupancyBitboards { get; }
 
     public Side Side { get; }
 
@@ -1401,10 +1407,12 @@ internal record class RecordClassCustomPosition
     {
         _fen = fen;
 
-        var parsedFEN = FENParser.ParseFEN(fen);
+        var pieceBitboards = new Bitboard[Position.PieceBitboardsLength];
+        var occupancyBitboards = new Bitboard[Position.OccupancyBitboardsLength];
+        var parsedFEN = FENParser.ParseFEN(fen, pieceBitboards, occupancyBitboards, stackalloc int[Position.BoardLength]);
 
-        PieceBitBoards = parsedFEN.PieceBitBoards;
-        OccupancyBitBoards = parsedFEN.OccupancyBitBoards;
+        PieceBitboards = pieceBitboards;
+        OccupancyBitboards = occupancyBitboards;
         Side = parsedFEN.Side;
         Castle = parsedFEN.Castle;
         EnPassant = parsedFEN.EnPassant;
@@ -1417,11 +1425,11 @@ internal record class RecordClassCustomPosition
     {
         _fen = position.FEN;
 
-        PieceBitBoards = new BitBoard[12];
-        Array.Copy(position.PieceBitBoards, PieceBitBoards, position.PieceBitBoards.Length);
+        PieceBitboards = new Bitboard[12];
+        Array.Copy(position.PieceBitboards, PieceBitboards, position.PieceBitboards.Length);
 
-        OccupancyBitBoards = new BitBoard[3];
-        Array.Copy(position.OccupancyBitBoards, OccupancyBitBoards, position.OccupancyBitBoards.Length);
+        OccupancyBitboards = new Bitboard[3];
+        Array.Copy(position.OccupancyBitboards, OccupancyBitboards, position.OccupancyBitboards.Length);
 
         Side = position.Side;
         Castle = position.Castle;
@@ -1432,8 +1440,8 @@ internal record class RecordClassCustomPosition
     {
         _fen = null;
         var oldSide = Side;
-        var offset = Utils.PieceOffset(oldSide);
-        var oppositeSide = Utils.OppositeSide(oldSide);
+        var offset = Utils.PieceOffset((int)oldSide);
+        var oppositeSide = Utils.OppositeSide((int)oldSide);
 
         int sourceSquare = move.SourceSquare();
         int targetSquare = move.TargetSquare();
@@ -1448,11 +1456,11 @@ internal record class RecordClassCustomPosition
 
         EnPassant = BoardSquare.noSquare;
 
-        PieceBitBoards[piece].PopBit(sourceSquare);
-        OccupancyBitBoards[(int)Side].PopBit(sourceSquare);
+        PieceBitboards[piece].PopBit(sourceSquare);
+        OccupancyBitboards[(int)Side].PopBit(sourceSquare);
 
-        PieceBitBoards[newPiece].SetBit(targetSquare);
-        OccupancyBitBoards[(int)Side].SetBit(targetSquare);
+        PieceBitboards[newPiece].SetBit(targetSquare);
+        OccupancyBitboards[(int)Side].SetBit(targetSquare);
 
         if (move.CapturedPiece() != (int)Piece.None)
         {
@@ -1462,60 +1470,60 @@ internal record class RecordClassCustomPosition
             if (move.IsEnPassant())
             {
                 var capturedPawnSquare = Constants.EnPassantCaptureSquares[targetSquare];
-                Utils.Assert(PieceBitBoards[oppositePawnIndex].GetBit(capturedPawnSquare), $"Expected {(Side)oppositeSide} pawn in {capturedPawnSquare}");
+                Utils.Assert(PieceBitboards[oppositePawnIndex].GetBit(capturedPawnSquare), $"Expected {(Side)oppositeSide} pawn in {capturedPawnSquare}");
 
-                PieceBitBoards[oppositePawnIndex].PopBit(capturedPawnSquare);
-                OccupancyBitBoards[oppositeSide].PopBit(capturedPawnSquare);
+                PieceBitboards[oppositePawnIndex].PopBit(capturedPawnSquare);
+                OccupancyBitboards[oppositeSide].PopBit(capturedPawnSquare);
             }
             else
             {
                 var limit = (int)Piece.K + oppositeSideOffset;
                 for (int pieceIndex = oppositePawnIndex; pieceIndex < limit; ++pieceIndex)
                 {
-                    if (PieceBitBoards[pieceIndex].GetBit(targetSquare))
+                    if (PieceBitboards[pieceIndex].GetBit(targetSquare))
                     {
-                        PieceBitBoards[pieceIndex].PopBit(targetSquare);
+                        PieceBitboards[pieceIndex].PopBit(targetSquare);
                         break;
                     }
                 }
 
-                OccupancyBitBoards[oppositeSide].PopBit(targetSquare);
+                OccupancyBitboards[oppositeSide].PopBit(targetSquare);
             }
         }
         else if (move.IsDoublePawnPush())
         {
-            var pawnPush = +8 - ((int)oldSide * 16);
+            var pawnPush = Utils.PawhPushSquare((int)oldSide);
             var enPassantSquare = sourceSquare + pawnPush;
 
             EnPassant = (BoardSquare)enPassantSquare;
         }
         else if (move.IsShortCastle())
         {
-            var rookSourceSquare = Utils.ShortCastleRookSourceSquare(oldSide);
-            var rookTargetSquare = Utils.ShortCastleRookTargetSquare(oldSide);
+            var rookSourceSquare = Utils.ShortCastleRookSourceSquare((int)oldSide);
+            var rookTargetSquare = Utils.ShortCastleRookTargetSquare((int)oldSide);
             var rookIndex = (int)Piece.R + offset;
 
-            PieceBitBoards[rookIndex].PopBit(rookSourceSquare);
-            OccupancyBitBoards[(int)Side].PopBit(rookSourceSquare);
+            PieceBitboards[rookIndex].PopBit(rookSourceSquare);
+            OccupancyBitboards[(int)Side].PopBit(rookSourceSquare);
 
-            PieceBitBoards[rookIndex].SetBit(rookTargetSquare);
-            OccupancyBitBoards[(int)Side].SetBit(rookTargetSquare);
+            PieceBitboards[rookIndex].SetBit(rookTargetSquare);
+            OccupancyBitboards[(int)Side].SetBit(rookTargetSquare);
         }
         else if (move.IsLongCastle())
         {
-            var rookSourceSquare = Utils.LongCastleRookSourceSquare(oldSide);
-            var rookTargetSquare = Utils.LongCastleRookTargetSquare(oldSide);
+            var rookSourceSquare = Utils.LongCastleRookSourceSquare((int)oldSide);
+            var rookTargetSquare = Utils.LongCastleRookTargetSquare((int)oldSide);
             var rookIndex = (int)Piece.R + offset;
 
-            PieceBitBoards[rookIndex].PopBit(rookSourceSquare);
-            OccupancyBitBoards[(int)Side].PopBit(rookSourceSquare);
+            PieceBitboards[rookIndex].PopBit(rookSourceSquare);
+            OccupancyBitboards[(int)Side].PopBit(rookSourceSquare);
 
-            PieceBitBoards[rookIndex].SetBit(rookTargetSquare);
-            OccupancyBitBoards[(int)Side].SetBit(rookTargetSquare);
+            PieceBitboards[rookIndex].SetBit(rookTargetSquare);
+            OccupancyBitboards[(int)Side].SetBit(rookTargetSquare);
         }
 
         Side = (Side)oppositeSide;
-        OccupancyBitBoards[(int)Side.Both] = OccupancyBitBoards[(int)Side.White] | OccupancyBitBoards[(int)Side.Black];
+        OccupancyBitboards[(int)Side.Both] = OccupancyBitboards[(int)Side.White] | OccupancyBitboards[(int)Side.Black];
 
         // Updating castling rights
         Castle &= Constants.CastlingRightsUpdateConstants[sourceSquare];
@@ -1528,8 +1536,8 @@ internal record class RecordClassCustomPosition
     public RecordClassCustomPosition(RecordClassCustomPosition position, Move move, bool calculateFen) : this(position)
     {
         var oldSide = Side;
-        var offset = Utils.PieceOffset(oldSide);
-        var oppositeSide = Utils.OppositeSide(oldSide);
+        var offset = Utils.PieceOffset((int)oldSide);
+        var oppositeSide = Utils.OppositeSide((int)oldSide);
 
         int sourceSquare = move.SourceSquare();
         int targetSquare = move.TargetSquare();
@@ -1546,11 +1554,11 @@ internal record class RecordClassCustomPosition
 
         EnPassant = BoardSquare.noSquare;
 
-        PieceBitBoards[piece].PopBit(sourceSquare);
-        OccupancyBitBoards[(int)Side].PopBit(sourceSquare);
+        PieceBitboards[piece].PopBit(sourceSquare);
+        OccupancyBitboards[(int)Side].PopBit(sourceSquare);
 
-        PieceBitBoards[newPiece].SetBit(targetSquare);
-        OccupancyBitBoards[(int)Side].SetBit(targetSquare);
+        PieceBitboards[newPiece].SetBit(targetSquare);
+        OccupancyBitboards[(int)Side].SetBit(targetSquare);
 
         if (move.CapturedPiece() != (int)Piece.None)
         {
@@ -1560,60 +1568,60 @@ internal record class RecordClassCustomPosition
             if (move.IsEnPassant())
             {
                 var capturedPawnSquare = Constants.EnPassantCaptureSquares[targetSquare];
-                Utils.Assert(PieceBitBoards[oppositePawnIndex].GetBit(capturedPawnSquare), $"Expected {(Side)oppositeSide} pawn in {capturedPawnSquare}");
+                Utils.Assert(PieceBitboards[oppositePawnIndex].GetBit(capturedPawnSquare), $"Expected {(Side)oppositeSide} pawn in {capturedPawnSquare}");
 
-                PieceBitBoards[oppositePawnIndex].PopBit(capturedPawnSquare);
-                OccupancyBitBoards[oppositeSide].PopBit(capturedPawnSquare);
+                PieceBitboards[oppositePawnIndex].PopBit(capturedPawnSquare);
+                OccupancyBitboards[oppositeSide].PopBit(capturedPawnSquare);
             }
             else
             {
                 var limit = (int)Piece.K + oppositeSideOffset;
                 for (int pieceIndex = oppositePawnIndex; pieceIndex < limit; ++pieceIndex)
                 {
-                    if (PieceBitBoards[pieceIndex].GetBit(targetSquare))
+                    if (PieceBitboards[pieceIndex].GetBit(targetSquare))
                     {
-                        PieceBitBoards[pieceIndex].PopBit(targetSquare);
+                        PieceBitboards[pieceIndex].PopBit(targetSquare);
                         break;
                     }
                 }
 
-                OccupancyBitBoards[oppositeSide].PopBit(targetSquare);
+                OccupancyBitboards[oppositeSide].PopBit(targetSquare);
             }
         }
         else if (move.IsDoublePawnPush())
         {
-            var pawnPush = +8 - ((int)oldSide * 16);
+            var pawnPush = Utils.PawhPushSquare((int)oldSide);
             var enPassantSquare = sourceSquare + pawnPush;
 
             EnPassant = (BoardSquare)enPassantSquare;
         }
         else if (move.IsShortCastle())
         {
-            var rookSourceSquare = Utils.ShortCastleRookSourceSquare(oldSide);
-            var rookTargetSquare = Utils.ShortCastleRookTargetSquare(oldSide);
+            var rookSourceSquare = Utils.ShortCastleRookSourceSquare((int)oldSide);
+            var rookTargetSquare = Utils.ShortCastleRookTargetSquare((int)oldSide);
             var rookIndex = (int)Piece.R + offset;
 
-            PieceBitBoards[rookIndex].PopBit(rookSourceSquare);
-            OccupancyBitBoards[(int)Side].PopBit(rookSourceSquare);
+            PieceBitboards[rookIndex].PopBit(rookSourceSquare);
+            OccupancyBitboards[(int)Side].PopBit(rookSourceSquare);
 
-            PieceBitBoards[rookIndex].SetBit(rookTargetSquare);
-            OccupancyBitBoards[(int)Side].SetBit(rookTargetSquare);
+            PieceBitboards[rookIndex].SetBit(rookTargetSquare);
+            OccupancyBitboards[(int)Side].SetBit(rookTargetSquare);
         }
         else if (move.IsLongCastle())
         {
-            var rookSourceSquare = Utils.LongCastleRookSourceSquare(oldSide);
-            var rookTargetSquare = Utils.LongCastleRookTargetSquare(oldSide);
+            var rookSourceSquare = Utils.LongCastleRookSourceSquare((int)oldSide);
+            var rookTargetSquare = Utils.LongCastleRookTargetSquare((int)oldSide);
             var rookIndex = (int)Piece.R + offset;
 
-            PieceBitBoards[rookIndex].PopBit(rookSourceSquare);
-            OccupancyBitBoards[(int)Side].PopBit(rookSourceSquare);
+            PieceBitboards[rookIndex].PopBit(rookSourceSquare);
+            OccupancyBitboards[(int)Side].PopBit(rookSourceSquare);
 
-            PieceBitBoards[rookIndex].SetBit(rookTargetSquare);
-            OccupancyBitBoards[(int)Side].SetBit(rookTargetSquare);
+            PieceBitboards[rookIndex].SetBit(rookTargetSquare);
+            OccupancyBitboards[(int)Side].SetBit(rookTargetSquare);
         }
 
         Side = (Side)oppositeSide;
-        OccupancyBitBoards[(int)Side.Both] = OccupancyBitBoards[(int)Side.White] | OccupancyBitBoards[(int)Side.Black];
+        OccupancyBitboards[(int)Side.Both] = OccupancyBitboards[(int)Side.White] | OccupancyBitboards[(int)Side.Black];
 
         // Updating castling rights
         Castle &= Constants.CastlingRightsUpdateConstants[sourceSquare];
@@ -1635,7 +1643,7 @@ internal record class RecordClassCustomPosition
             int foundPiece = -1;
             for (var pieceBoardIndex = 0; pieceBoardIndex < 12; ++pieceBoardIndex)
             {
-                if (PieceBitBoards[pieceBoardIndex].GetBit(square))
+                if (PieceBitboards[pieceBoardIndex].GetBit(square))
                 {
                     foundPiece = pieceBoardIndex;
                     break;
@@ -1730,12 +1738,12 @@ internal record struct RecordStructCustomPosition
     /// <summary>
     /// Use <see cref="Piece"/> as index
     /// </summary>
-    public BitBoard[] PieceBitBoards { get; }
+    public Bitboard[] PieceBitboards { get; }
 
     /// <summary>
     /// Black, White, Both
     /// </summary>
-    public BitBoard[] OccupancyBitBoards { get; }
+    public Bitboard[] OccupancyBitboards { get; }
 
     public Side Side { get; }
 
@@ -1747,10 +1755,12 @@ internal record struct RecordStructCustomPosition
     {
         _fen = fen;
 
-        var parsedFEN = FENParser.ParseFEN(fen);
+        var pieceBitboards = new Bitboard[Position.PieceBitboardsLength];
+        var occupancyBitboards = new Bitboard[Position.OccupancyBitboardsLength];
+        var parsedFEN = FENParser.ParseFEN(fen, pieceBitboards, occupancyBitboards, stackalloc int[Position.BoardLength]);
 
-        PieceBitBoards = parsedFEN.PieceBitBoards;
-        OccupancyBitBoards = parsedFEN.OccupancyBitBoards;
+        PieceBitboards = pieceBitboards;
+        OccupancyBitboards = occupancyBitboards;
         Side = parsedFEN.Side;
         Castle = parsedFEN.Castle;
         EnPassant = parsedFEN.EnPassant;
@@ -1763,11 +1773,11 @@ internal record struct RecordStructCustomPosition
     {
         _fen = position.FEN;
 
-        PieceBitBoards = new BitBoard[12];
-        Array.Copy(position.PieceBitBoards, PieceBitBoards, position.PieceBitBoards.Length);
+        PieceBitboards = new Bitboard[12];
+        Array.Copy(position.PieceBitboards, PieceBitboards, position.PieceBitboards.Length);
 
-        OccupancyBitBoards = new BitBoard[3];
-        Array.Copy(position.OccupancyBitBoards, OccupancyBitBoards, position.OccupancyBitBoards.Length);
+        OccupancyBitboards = new Bitboard[3];
+        Array.Copy(position.OccupancyBitboards, OccupancyBitboards, position.OccupancyBitboards.Length);
 
         Side = position.Side;
         Castle = position.Castle;
@@ -1778,8 +1788,8 @@ internal record struct RecordStructCustomPosition
     {
         _fen = null;
         var oldSide = Side;
-        var offset = Utils.PieceOffset(oldSide);
-        var oppositeSide = Utils.OppositeSide(oldSide);
+        var offset = Utils.PieceOffset((int)oldSide);
+        var oppositeSide = Utils.OppositeSide((int)oldSide);
 
         int sourceSquare = move.SourceSquare();
         int targetSquare = move.TargetSquare();
@@ -1794,11 +1804,11 @@ internal record struct RecordStructCustomPosition
 
         EnPassant = BoardSquare.noSquare;
 
-        PieceBitBoards[piece].PopBit(sourceSquare);
-        OccupancyBitBoards[(int)Side].PopBit(sourceSquare);
+        PieceBitboards[piece].PopBit(sourceSquare);
+        OccupancyBitboards[(int)Side].PopBit(sourceSquare);
 
-        PieceBitBoards[newPiece].SetBit(targetSquare);
-        OccupancyBitBoards[(int)Side].SetBit(targetSquare);
+        PieceBitboards[newPiece].SetBit(targetSquare);
+        OccupancyBitboards[(int)Side].SetBit(targetSquare);
 
         if (move.CapturedPiece() != (int)Piece.None)
         {
@@ -1808,60 +1818,60 @@ internal record struct RecordStructCustomPosition
             if (move.IsEnPassant())
             {
                 var capturedPawnSquare = Constants.EnPassantCaptureSquares[targetSquare];
-                Utils.Assert(PieceBitBoards[oppositePawnIndex].GetBit(capturedPawnSquare), $"Expected {(Side)oppositeSide} pawn in {capturedPawnSquare}");
+                Utils.Assert(PieceBitboards[oppositePawnIndex].GetBit(capturedPawnSquare), $"Expected {(Side)oppositeSide} pawn in {capturedPawnSquare}");
 
-                PieceBitBoards[oppositePawnIndex].PopBit(capturedPawnSquare);
-                OccupancyBitBoards[oppositeSide].PopBit(capturedPawnSquare);
+                PieceBitboards[oppositePawnIndex].PopBit(capturedPawnSquare);
+                OccupancyBitboards[oppositeSide].PopBit(capturedPawnSquare);
             }
             else
             {
                 var limit = (int)Piece.K + oppositeSideOffset;
                 for (int pieceIndex = oppositePawnIndex; pieceIndex < limit; ++pieceIndex)
                 {
-                    if (PieceBitBoards[pieceIndex].GetBit(targetSquare))
+                    if (PieceBitboards[pieceIndex].GetBit(targetSquare))
                     {
-                        PieceBitBoards[pieceIndex].PopBit(targetSquare);
+                        PieceBitboards[pieceIndex].PopBit(targetSquare);
                         break;
                     }
                 }
 
-                OccupancyBitBoards[oppositeSide].PopBit(targetSquare);
+                OccupancyBitboards[oppositeSide].PopBit(targetSquare);
             }
         }
         else if (move.IsDoublePawnPush())
         {
-            var pawnPush = +8 - ((int)oldSide * 16);
+            var pawnPush = Utils.PawhPushSquare((int)oldSide);
             var enPassantSquare = sourceSquare + pawnPush;
 
             EnPassant = (BoardSquare)enPassantSquare;
         }
         else if (move.IsShortCastle())
         {
-            var rookSourceSquare = Utils.ShortCastleRookSourceSquare(oldSide);
-            var rookTargetSquare = Utils.ShortCastleRookTargetSquare(oldSide);
+            var rookSourceSquare = Utils.ShortCastleRookSourceSquare((int)oldSide);
+            var rookTargetSquare = Utils.ShortCastleRookTargetSquare((int)oldSide);
             var rookIndex = (int)Piece.R + offset;
 
-            PieceBitBoards[rookIndex].PopBit(rookSourceSquare);
-            OccupancyBitBoards[(int)Side].PopBit(rookSourceSquare);
+            PieceBitboards[rookIndex].PopBit(rookSourceSquare);
+            OccupancyBitboards[(int)Side].PopBit(rookSourceSquare);
 
-            PieceBitBoards[rookIndex].SetBit(rookTargetSquare);
-            OccupancyBitBoards[(int)Side].SetBit(rookTargetSquare);
+            PieceBitboards[rookIndex].SetBit(rookTargetSquare);
+            OccupancyBitboards[(int)Side].SetBit(rookTargetSquare);
         }
         else if (move.IsLongCastle())
         {
-            var rookSourceSquare = Utils.LongCastleRookSourceSquare(oldSide);
-            var rookTargetSquare = Utils.LongCastleRookTargetSquare(oldSide);
+            var rookSourceSquare = Utils.LongCastleRookSourceSquare((int)oldSide);
+            var rookTargetSquare = Utils.LongCastleRookTargetSquare((int)oldSide);
             var rookIndex = (int)Piece.R + offset;
 
-            PieceBitBoards[rookIndex].PopBit(rookSourceSquare);
-            OccupancyBitBoards[(int)Side].PopBit(rookSourceSquare);
+            PieceBitboards[rookIndex].PopBit(rookSourceSquare);
+            OccupancyBitboards[(int)Side].PopBit(rookSourceSquare);
 
-            PieceBitBoards[rookIndex].SetBit(rookTargetSquare);
-            OccupancyBitBoards[(int)Side].SetBit(rookTargetSquare);
+            PieceBitboards[rookIndex].SetBit(rookTargetSquare);
+            OccupancyBitboards[(int)Side].SetBit(rookTargetSquare);
         }
 
         Side = (Side)oppositeSide;
-        OccupancyBitBoards[(int)Side.Both] = OccupancyBitBoards[(int)Side.White] | OccupancyBitBoards[(int)Side.Black];
+        OccupancyBitboards[(int)Side.Both] = OccupancyBitboards[(int)Side.White] | OccupancyBitboards[(int)Side.Black];
 
         // Updating castling rights
         Castle &= Constants.CastlingRightsUpdateConstants[sourceSquare];
@@ -1874,8 +1884,8 @@ internal record struct RecordStructCustomPosition
     public RecordStructCustomPosition(RecordStructCustomPosition position, Move move, bool calculateFen) : this(position)
     {
         var oldSide = Side;
-        var offset = Utils.PieceOffset(oldSide);
-        var oppositeSide = Utils.OppositeSide(oldSide);
+        var offset = Utils.PieceOffset((int)oldSide);
+        var oppositeSide = Utils.OppositeSide((int)oldSide);
 
         int sourceSquare = move.SourceSquare();
         int targetSquare = move.TargetSquare();
@@ -1892,11 +1902,11 @@ internal record struct RecordStructCustomPosition
 
         EnPassant = BoardSquare.noSquare;
 
-        PieceBitBoards[piece].PopBit(sourceSquare);
-        OccupancyBitBoards[(int)Side].PopBit(sourceSquare);
+        PieceBitboards[piece].PopBit(sourceSquare);
+        OccupancyBitboards[(int)Side].PopBit(sourceSquare);
 
-        PieceBitBoards[newPiece].SetBit(targetSquare);
-        OccupancyBitBoards[(int)Side].SetBit(targetSquare);
+        PieceBitboards[newPiece].SetBit(targetSquare);
+        OccupancyBitboards[(int)Side].SetBit(targetSquare);
 
         if (move.CapturedPiece() != (int)Piece.None)
         {
@@ -1906,60 +1916,60 @@ internal record struct RecordStructCustomPosition
             if (move.IsEnPassant())
             {
                 var capturedPawnSquare = Constants.EnPassantCaptureSquares[targetSquare];
-                Utils.Assert(PieceBitBoards[oppositePawnIndex].GetBit(capturedPawnSquare), $"Expected {(Side)oppositeSide} pawn in {capturedPawnSquare}");
+                Utils.Assert(PieceBitboards[oppositePawnIndex].GetBit(capturedPawnSquare), $"Expected {(Side)oppositeSide} pawn in {capturedPawnSquare}");
 
-                PieceBitBoards[oppositePawnIndex].PopBit(capturedPawnSquare);
-                OccupancyBitBoards[oppositeSide].PopBit(capturedPawnSquare);
+                PieceBitboards[oppositePawnIndex].PopBit(capturedPawnSquare);
+                OccupancyBitboards[oppositeSide].PopBit(capturedPawnSquare);
             }
             else
             {
                 var limit = (int)Piece.K + oppositeSideOffset;
                 for (int pieceIndex = oppositePawnIndex; pieceIndex < limit; ++pieceIndex)
                 {
-                    if (PieceBitBoards[pieceIndex].GetBit(targetSquare))
+                    if (PieceBitboards[pieceIndex].GetBit(targetSquare))
                     {
-                        PieceBitBoards[pieceIndex].PopBit(targetSquare);
+                        PieceBitboards[pieceIndex].PopBit(targetSquare);
                         break;
                     }
                 }
 
-                OccupancyBitBoards[oppositeSide].PopBit(targetSquare);
+                OccupancyBitboards[oppositeSide].PopBit(targetSquare);
             }
         }
         else if (move.IsDoublePawnPush())
         {
-            var pawnPush = +8 - ((int)oldSide * 16);
+            var pawnPush = Utils.PawhPushSquare((int)oldSide);
             var enPassantSquare = sourceSquare + pawnPush;
 
             EnPassant = (BoardSquare)enPassantSquare;
         }
         else if (move.IsShortCastle())
         {
-            var rookSourceSquare = Utils.ShortCastleRookSourceSquare(oldSide);
-            var rookTargetSquare = Utils.ShortCastleRookTargetSquare(oldSide);
+            var rookSourceSquare = Utils.ShortCastleRookSourceSquare((int)oldSide);
+            var rookTargetSquare = Utils.ShortCastleRookTargetSquare((int)oldSide);
             var rookIndex = (int)Piece.R + offset;
 
-            PieceBitBoards[rookIndex].PopBit(rookSourceSquare);
-            OccupancyBitBoards[(int)Side].PopBit(rookSourceSquare);
+            PieceBitboards[rookIndex].PopBit(rookSourceSquare);
+            OccupancyBitboards[(int)Side].PopBit(rookSourceSquare);
 
-            PieceBitBoards[rookIndex].SetBit(rookTargetSquare);
-            OccupancyBitBoards[(int)Side].SetBit(rookTargetSquare);
+            PieceBitboards[rookIndex].SetBit(rookTargetSquare);
+            OccupancyBitboards[(int)Side].SetBit(rookTargetSquare);
         }
         else if (move.IsLongCastle())
         {
-            var rookSourceSquare = Utils.LongCastleRookSourceSquare(oldSide);
-            var rookTargetSquare = Utils.LongCastleRookTargetSquare(oldSide);
+            var rookSourceSquare = Utils.LongCastleRookSourceSquare((int)oldSide);
+            var rookTargetSquare = Utils.LongCastleRookTargetSquare((int)oldSide);
             var rookIndex = (int)Piece.R + offset;
 
-            PieceBitBoards[rookIndex].PopBit(rookSourceSquare);
-            OccupancyBitBoards[(int)Side].PopBit(rookSourceSquare);
+            PieceBitboards[rookIndex].PopBit(rookSourceSquare);
+            OccupancyBitboards[(int)Side].PopBit(rookSourceSquare);
 
-            PieceBitBoards[rookIndex].SetBit(rookTargetSquare);
-            OccupancyBitBoards[(int)Side].SetBit(rookTargetSquare);
+            PieceBitboards[rookIndex].SetBit(rookTargetSquare);
+            OccupancyBitboards[(int)Side].SetBit(rookTargetSquare);
         }
 
         Side = (Side)oppositeSide;
-        OccupancyBitBoards[(int)Side.Both] = OccupancyBitBoards[(int)Side.White] | OccupancyBitBoards[(int)Side.Black];
+        OccupancyBitboards[(int)Side.Both] = OccupancyBitboards[(int)Side.White] | OccupancyBitboards[(int)Side.Black];
 
         // Updating castling rights
         Castle &= Constants.CastlingRightsUpdateConstants[sourceSquare];
@@ -1981,7 +1991,7 @@ internal record struct RecordStructCustomPosition
             int foundPiece = -1;
             for (var pieceBoardIndex = 0; pieceBoardIndex < 12; ++pieceBoardIndex)
             {
-                if (PieceBitBoards[pieceBoardIndex].GetBit(square))
+                if (PieceBitboards[pieceBoardIndex].GetBit(square))
                 {
                     foundPiece = pieceBoardIndex;
                     break;

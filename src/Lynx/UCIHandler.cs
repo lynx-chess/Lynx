@@ -1,7 +1,14 @@
-﻿using Lynx.Model;
+﻿using Lynx.Datagen;
+using Lynx.Model;
 using Lynx.UCI.Commands.Engine;
 using Lynx.UCI.Commands.GUI;
+using Microsoft.Extensions.Configuration;
 using NLog;
+using System.Diagnostics.CodeAnalysis;
+using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
+using System.Runtime.Intrinsics;
+using System.Runtime.Intrinsics.Arm;
 using System.Runtime.Intrinsics.X86;
 using System.Text;
 using System.Text.Json;
@@ -48,6 +55,7 @@ public sealed class UCIHandler
             switch (ExtractCommandItems(rawCommand))
             {
                 case GoCommand.Id:
+                    _searcher.RegisterPendingGoCommand();
                     await _uciToEngine.Writer.WriteAsync(rawCommand, cancellationToken);
                     break;
 
@@ -58,7 +66,7 @@ public sealed class UCIHandler
                     await HandleIsReady(cancellationToken);
                     break;
                 case PonderHitCommand.Id:
-                    await HandlePonderHit();
+                    HandlePonderHit();
                     break;
                 case PositionCommand.Id:
                     HandlePosition(rawCommand);
@@ -67,10 +75,11 @@ public sealed class UCIHandler
                     HandleQuit();
                     return;
                 case SetOptionCommand.Id:
+                    HandleStop();
                     HandleSetOption(rawCommand);
                     break;
                 case StopCommand.Id:
-                    await HandleStop();
+                    HandleStop();
                     break;
                 case UCICommand.Id:
                     await HandleUCI(cancellationToken);
@@ -120,6 +129,13 @@ public sealed class UCIHandler
                 case "wf_spsa":
                     await HandleWeatherFactorySPSA(cancellationToken);
                     break;
+                case "genfens":
+                    HandleGenFens(rawCommand);
+                    break;
+                case "vftoepd":
+                    HandleVFtoEPD(rawCommand);
+                    HandleQuit();
+                    break;
                 default:
                     _logger.Warn("Unknown command received: {0}", rawCommand);
                     break;
@@ -148,7 +164,7 @@ public sealed class UCIHandler
 #endif
     }
 
-    private async Task HandleStop() => await _searcher.StopSearching();
+    private void HandleStop() => _searcher.StopSearching();
 
     internal async Task HandleUCI(CancellationToken cancellationToken)
     {
@@ -165,11 +181,11 @@ public sealed class UCIHandler
 
     private async Task HandleIsReady(CancellationToken cancellationToken) => await SendCommand(ReadyOKCommand.Id, cancellationToken);
 
-    private async Task HandlePonderHit()
+    private void HandlePonderHit()
     {
         if (Configuration.EngineSettings.IsPonder)
         {
-            await _searcher.PonderHit();
+            _searcher.PonderHit();
         }
         else
         {
@@ -225,7 +241,7 @@ public sealed class UCIHandler
                     {
                         var opponent = command[commandItems[4].Start.Value..].ToString();
 
-                        _logger.Info("Game against {0}", opponent.Replace(none, string.Empty));
+                        _logger.Info("Game against {0}", opponent.Replace(none, string.Empty, StringComparison.OrdinalIgnoreCase));
                     }
                     break;
                 }
@@ -288,6 +304,30 @@ public sealed class UCIHandler
                     }
                     break;
                 }
+            case "multipv":
+                {
+                    if (length > 4 && int.TryParse(command[commandItems[4]], out var value))
+                    {
+                        Configuration.EngineSettings.MultiPV = value;
+                    }
+                    break;
+                }
+            case "minimal":
+                {
+                    if (length > 4 && bool.TryParse(command[commandItems[4]], out var value))
+                    {
+                        Configuration.EngineSettings.UCI_Minimal = value;
+                    }
+                    break;
+                }
+            case "softnodes":
+                {
+                    if (length > 4 && bool.TryParse(command[commandItems[4]], out var value))
+                    {
+                        Configuration.EngineSettings.SoftNodes = value;
+                    }
+                    break;
+                }
 
             default:
                 if (!SPSAAttributeHelpers.ParseUCIOption(command, commandItems, lowerCaseFirstWord, length))
@@ -310,6 +350,14 @@ public sealed class UCIHandler
     {
         _searcher.Quit();
         _engineToUci.Writer.Complete();
+    }
+
+    public void HandleEndOfInput()
+    {
+        _searcher.WaitForSearchesAtEndOfInput();
+
+        _searcher.Quit();
+        _engineToUci.Writer.TryComplete();
     }
 
     private void HandlePerft(string rawCommand)
@@ -369,6 +417,20 @@ public sealed class UCIHandler
     {
         try
         {
+            await _engineToUci.Writer.WriteAsync("Runtime:");
+            string[] runtime =
+            [
+                $"RID = {RuntimeInformation.RuntimeIdentifier}",
+                $"OS = {RuntimeInformation.OSDescription}",
+                $"Architecture = {RuntimeInformation.ProcessArchitecture}",
+                $"JIT = {RuntimeFeature.IsDynamicCodeCompiled}",
+            ];
+
+            foreach (var item in runtime)
+            {
+                await _engineToUci.Writer.WriteAsync($"\t- {item}");
+            }
+
             await _engineToUci.Writer.WriteAsync("CPU flags:");
             string[] intrinsics =
             [
@@ -376,11 +438,23 @@ public sealed class UCIHandler
                 $"SSE4.2 = {Sse42.IsSupported}",
                 $"AVX2 = {Avx2.IsSupported}",
                 $"Avx512BW = {Avx512BW.IsSupported}",
+                $"AdvSimd = {AdvSimd.IsSupported}",
+                $"Crc32 = {Crc32.IsSupported}",
+                $"Rdm = {Rdm.IsSupported}",
+                $"Dp = {Dp.IsSupported}",
+#pragma warning disable SYSLIB5003 // Type is for evaluation purposes only and is subject to change or removal in future updates. Suppress this diagnostic to proceed.
+                $"Sve = {Sve.IsSupported}",
+#pragma warning restore SYSLIB5003
             ];
 
             foreach (var instructionSet in intrinsics)
             {
                 await _engineToUci.Writer.WriteAsync($"\t- {instructionSet}");
+            }
+
+            if (!RuntimeFeature.IsDynamicCodeCompiled)
+            {
+                await _engineToUci.Writer.WriteAsync("NativeAOT build: CPU flags are the ones the binary was compiled for, not necessarily all the ones the CPU supports");
             }
 
             if (Sse.IsSupported)
@@ -390,12 +464,17 @@ public sealed class UCIHandler
 
             if (Bmi1.IsSupported)
             {
-                await _engineToUci.Writer.WriteAsync("BMI1 supported, ExtractLowestSetBit will be used for BitBoard LSB operations");
+                await _engineToUci.Writer.WriteAsync("BMI1 supported, ExtractLowestSetBit will be used for Bitboard LSB operations");
             }
 
             if (Bmi2.IsSupported)
             {
                 await _engineToUci.Writer.WriteAsync("BMI2 supported, ParallelBitExtract (PEXT) will be used for slider pieces move generation");
+            }
+
+            if (Vector128.IsHardwareAccelerated)
+            {
+                await _engineToUci.Writer.WriteAsync("Vector128 hardware accelerated, it will be used for move ordering");
             }
 
             await _engineToUci.Writer.WriteAsync("Garbage Collector (GC) settings:");
@@ -411,13 +490,13 @@ public sealed class UCIHandler
         }
     }
 
-    private async ValueTask HandleStaticEval(string rawCommand, CancellationToken cancellationToken)
+    private async Task HandleStaticEval(string rawCommand, CancellationToken cancellationToken)
     {
         var isFRC = Configuration.EngineSettings.IsChess960;
 
         try
         {
-            var fullPath = Path.GetFullPath(rawCommand[(rawCommand.IndexOf(' ') + 1)..].Replace("\"", string.Empty));
+            var fullPath = Path.GetFullPath(rawCommand[(rawCommand.IndexOf(' ', StringComparison.OrdinalIgnoreCase) + 1)..].Replace("\"", string.Empty, StringComparison.OrdinalIgnoreCase));
             if (!File.Exists(fullPath))
             {
                 _logger.Warn("File {0} not found in (1), ignoring command", rawCommand, fullPath);
@@ -440,7 +519,7 @@ public sealed class UCIHandler
                 }
 
                 var ourFen = position.FEN();
-                if (ourFen != fen)
+                if (!string.Equals(ourFen, fen, StringComparison.Ordinal))
                 {
                     _logger.Debug("Raw fen: {0}, parsed fen: {1}", fen, ourFen);
                 }
@@ -536,9 +615,52 @@ public sealed class UCIHandler
         await SendCommand(new JsonObject(tunableValues).ToString(), cancellationToken);
     }
 
+    private void HandleGenFens(string rawCommand)
+    {
+        var genFensCommand = new GenFensCommand(rawCommand);
+        _searcher.GenFens(genFensCommand);
+    }
+
+    [UnconditionalSuppressMessage(
+        "Trimming",
+        "IL2026",       // Members annotated with 'RequiresUnreferencedCodeAttribute' require dynamic access otherwise can break functionality when trimming application code
+        Justification = "Trimming doesn't make this fail, but it's development feature anyway")]
+    [UnconditionalSuppressMessage(
+        "AOT",
+        "IL3050",       // Members annotated with 'RequiresDynamicCodeAttribute' require dynamic access otherwise can break functionality when AOT compiling
+        Justification = "ViriformatFilter only has scalar properties, which the reflection binder handles without dynamic code. Development feature anyway")]
+    private void HandleVFtoEPD(string rawCommand)
+    {
+        var items = rawCommand.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        var path = items.Length > 1 ? items[1] : string.Empty;
+        var filterFile = items.Length > 2 && string.Equals(items[2], "--filter-file", StringComparison.OrdinalIgnoreCase)
+            ? items[3]
+            : string.Empty;
+
+        var filter = ViriformatFilter.Unrestricted;
+
+        if (!string.IsNullOrWhiteSpace(filterFile))
+        {
+            _logger.Info("Loading Viriformat filter from {0}", filterFile);
+
+            var config = new ConfigurationBuilder()
+                .AddJsonFile(filterFile, optional: false, reloadOnChange: false)
+                .AddEnvironmentVariables()
+                .Build();
+
+            filter = new ViriformatFilter();
+
+#pragma warning disable IL2026, IL3050 // Members annotated with 'RequiresUnreferencedCodeAttribute' require dynamic access otherwise can break functionality when trimming application code/AOT compiling
+            config.Bind(filter);
+#pragma warning restore IL2026, IL3050
+        }
+
+        ViriformatLoader.LoadFile(path, filter);
+    }
+
     #endregion
 
-    private async Task SendCommand(string command, CancellationToken cancellationToken)
+    private async ValueTask SendCommand(string command, CancellationToken cancellationToken)
     {
         await _engineToUci.Writer.WriteAsync(command, cancellationToken);
     }

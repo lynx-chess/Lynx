@@ -1,11 +1,11 @@
 ﻿using System.Runtime.CompilerServices;
-
+using System.Runtime.InteropServices;
 using static Lynx.EvaluationConstants;
 using static Lynx.EvaluationPSQTs;
 
 namespace Lynx.Model;
 
-public partial class Position
+public unsafe partial class Position
 {
     /// <summary>
     /// Evaluates material and position in a NegaMax style.
@@ -30,9 +30,9 @@ public partial class Position
             for (int pieceIndex = (int)Piece.P; pieceIndex <= (int)Piece.k; ++pieceIndex)
             {
                 // Bitboard copy that we 'empty'
-                var bitboard = _pieceBitBoards[pieceIndex];
+                var bitboard = PieceBitboards[pieceIndex];
 
-                while (bitboard != default)
+                while (bitboard.NotEmpty())
                 {
                     bitboard = bitboard.WithoutLS1B(out var pieceSquareIndex);
 
@@ -71,10 +71,10 @@ public partial class Position
     public int Phase()
     {
         int gamePhase =
-             ((_pieceBitBoards[(int)Piece.N] | _pieceBitBoards[(int)Piece.n]).CountBits() * TunableEvalParameters.GamePhaseByPiece[(int)Piece.N])
-            + ((_pieceBitBoards[(int)Piece.B] | _pieceBitBoards[(int)Piece.b]).CountBits() * TunableEvalParameters.GamePhaseByPiece[(int)Piece.B])
-            + ((_pieceBitBoards[(int)Piece.R] | _pieceBitBoards[(int)Piece.r]).CountBits() * TunableEvalParameters.GamePhaseByPiece[(int)Piece.R])
-            + ((_pieceBitBoards[(int)Piece.Q] | _pieceBitBoards[(int)Piece.q]).CountBits() * TunableEvalParameters.GamePhaseByPiece[(int)Piece.Q]);
+             ((PieceBitboards[(int)Piece.N] | PieceBitboards[(int)Piece.n]).CountBits() * TunableEvalParameters.GamePhaseByPiece[(int)Piece.N])
+            + ((PieceBitboards[(int)Piece.B] | PieceBitboards[(int)Piece.b]).CountBits() * TunableEvalParameters.GamePhaseByPiece[(int)Piece.B])
+            + ((PieceBitboards[(int)Piece.R] | PieceBitboards[(int)Piece.r]).CountBits() * TunableEvalParameters.GamePhaseByPiece[(int)Piece.R])
+            + ((PieceBitboards[(int)Piece.Q] | PieceBitboards[(int)Piece.q]).CountBits() * TunableEvalParameters.GamePhaseByPiece[(int)Piece.Q]);
 
         if (gamePhase > MaxPhase)    // Early promotions
         {
@@ -85,12 +85,14 @@ public partial class Position
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private int PhaseFromScratch()
+    internal int PhaseFromScratch()
     {
-        return (Knights.CountBits() * TunableEvalParameters.GamePhaseByPiece[(int)Piece.N])
-            + (Bishops.CountBits() * TunableEvalParameters.GamePhaseByPiece[(int)Piece.B])
-            + (Rooks.CountBits() * TunableEvalParameters.GamePhaseByPiece[(int)Piece.R])
-            + (Queens.CountBits() * TunableEvalParameters.GamePhaseByPiece[(int)Piece.Q]);
+        ref var phaseByPiece = ref MemoryMarshal.GetReference(GamePhaseByPiece);
+
+        return (Knights.CountBits() * Unsafe.Add(ref phaseByPiece, (int)Piece.N))
+            + (Bishops.CountBits() * Unsafe.Add(ref phaseByPiece, (int)Piece.B))
+            + (Rooks.CountBits() * Unsafe.Add(ref phaseByPiece, (int)Piece.R))
+            + (Queens.CountBits() * Unsafe.Add(ref phaseByPiece, (int)Piece.Q));
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -112,45 +114,68 @@ public partial class Position
     {
         if (isInCheck)
         {
-            // Checkmate evaluation, but not as bad/shallow as it looks like since we're already searching at a certain depth
-            return -CheckMateBaseEvaluation + ply;
+            return MatedScore(ply);
         }
-        else
-        {
-            return 0;
-        }
+
+        return EvaluationConstants.DrawScore;
     }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static int MatedScore(int ply) => -CheckMateBaseEvaluation + ply;
 
     public void CalculateThreats(ref EvaluationContext evaluationContext)
     {
-        var occupancy = OccupancyBitBoards[(int)Side.Both];
+        var occupancy = OccupancyBitboards[(int)Side.Both];
 
         for (int pieceIndex = (int)Piece.P; pieceIndex <= (int)Piece.K; ++pieceIndex)
         {
-            var board = PieceBitBoards[pieceIndex];
-            var attacks = MoveGenerator._pieceAttacks[pieceIndex];
+            var board = PieceBitboards[pieceIndex];
 
-            while (board != 0)
+            ref var existingAttacks = ref evaluationContext.Attacks[pieceIndex];
+            while (board.NotEmpty())
             {
                 board = board.WithoutLS1B(out var square);
-                evaluationContext.Attacks[pieceIndex] |= attacks(square, occupancy);
+                existingAttacks |= MoveGenerator.PieceAttacks(pieceIndex, square, occupancy);
             }
 
-            evaluationContext.AttacksBySide[(int)Side.White] |= evaluationContext.Attacks[pieceIndex];
+            evaluationContext.AttacksBySide[(int)Side.White] |= existingAttacks;
         }
 
         for (int pieceIndex = (int)Piece.p; pieceIndex <= (int)Piece.k; ++pieceIndex)
         {
-            var board = PieceBitBoards[pieceIndex];
-            var attacks = MoveGenerator._pieceAttacks[pieceIndex];
+            var board = PieceBitboards[pieceIndex];
 
-            while (board != 0)
+            ref var existingAttacks = ref evaluationContext.Attacks[pieceIndex];
+            while (board.NotEmpty())
             {
                 board = board.WithoutLS1B(out var square);
-                evaluationContext.Attacks[pieceIndex] |= attacks(square, occupancy);
+                existingAttacks |= MoveGenerator.PieceAttacks(pieceIndex, square, occupancy);
             }
 
-            evaluationContext.AttacksBySide[(int)Side.Black] |= evaluationContext.Attacks[pieceIndex];
+            evaluationContext.AttacksBySide[(int)Side.Black] |= existingAttacks;
         }
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public Bitboard OppositeSideAttacks()
+    {
+        Bitboard oppositeSideAttacks = 0;
+
+        var occupancy = OccupancyBitboards[(int)Side.Both];
+
+        var oppositeSideOffset = Utils.PieceOffset(Utils.OppositeSide((int)_side));
+
+        for (int pieceIndex = (int)Piece.P + oppositeSideOffset; pieceIndex <= (int)Piece.K + oppositeSideOffset; ++pieceIndex)
+        {
+            var board = PieceBitboards[pieceIndex];
+
+            while (board.NotEmpty())
+            {
+                board = board.WithoutLS1B(out var square);
+                oppositeSideAttacks |= MoveGenerator.PieceAttacks(pieceIndex, square, occupancy);
+            }
+        }
+
+        return oppositeSideAttacks;
     }
 }

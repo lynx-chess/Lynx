@@ -18,28 +18,29 @@ public static class FENParser
             'a', 'b', 'c', 'd', 'e', 'f', 'g', 'h');
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static ParseFENResult ParseFEN(ReadOnlySpan<char> fen)
+    public static ParseFENResult ParseFEN(ReadOnlySpan<char> fen, Span<Bitboard> pieceBitboards, Span<Bitboard> occupancyBitboards, Span<int> board)
     {
+        Debug.Assert(pieceBitboards.Length == Position.PieceBitboardsLength);
+        Debug.Assert(occupancyBitboards.Length == Position.OccupancyBitboardsLength);
+        Debug.Assert(board.Length == Position.BoardLength);
+
         fen = fen.Trim();
 
-        // Arrays will be be returned as part of Position cleanup
-        var pieceBitBoards = ArrayPool<BitBoard>.Shared.Rent(12);
-        Array.Clear(pieceBitBoards, 0, 12);
-        var occupancyBitBoards = ArrayPool<BitBoard>.Shared.Rent(3);
-        Array.Clear(occupancyBitBoards, 0, 3);
-        var board = ArrayPool<int>.Shared.Rent(64);
-        Array.Fill(board, (int)Piece.None);
+        pieceBitboards.Clear();
+        occupancyBitboards.Clear();
+        board.Fill((int)Piece.None);
 
         bool success;
         Side side;
         byte castlingRights = 0;
-        int halfMoveClock = 0/*, fullMoveCounter = 1*/;
+        int halfMoveClock = 0;
+        int fullMoveCounter = 1;
         BoardSquare enPassant = BoardSquare.noSquare;
         CastlingData castlingData;
 
         try
         {
-            ParseBoard(fen, pieceBitBoards, occupancyBitBoards, board);
+            ParseBoard(fen, pieceBitboards, occupancyBitboards, board);
 
             var unparsedStringAsSpan = fen[fen.IndexOf(' ')..];
             Span<Range> parts = stackalloc Range[5];
@@ -53,23 +54,27 @@ public static class FENParser
             side = ParseSide(unparsedStringAsSpan[parts[0]]);
 
             castlingData = !Configuration.EngineSettings.IsChess960
-                    ? ParseStandardChessCastlingRights(unparsedStringAsSpan[parts[1]], pieceBitBoards, out castlingRights)
-                    : ParseDFRCCastlingRights(unparsedStringAsSpan[parts[1]], pieceBitBoards, out castlingRights);
+                    ? ParseStandardChessCastlingRights(unparsedStringAsSpan[parts[1]], pieceBitboards, out castlingRights)
+                    : ParseDFRCCastlingRights(unparsedStringAsSpan[parts[1]], pieceBitboards, out castlingRights);
 
-            (enPassant, success) = ParseEnPassant(unparsedStringAsSpan[parts[2]], pieceBitBoards, side);
+            (enPassant, success) = ParseEnPassant(unparsedStringAsSpan[parts[2]], pieceBitboards, side);
 
             if (partsLength < 4 || !int.TryParse(unparsedStringAsSpan[parts[3]], out halfMoveClock))
             {
                 _logger.Debug("No half move clock detected");
             }
 
-            //if (partsLength < 5 || !int.TryParse(unparsedStringAsSpan[parts[4]], out fullMoveCounter))
-            //{
-            //    _logger.Debug("No full move counter detected");
-            //}
+            halfMoveClock = Math.Clamp(halfMoveClock, 0, Constants.MaxNumberOfHalfMovesInAGame);
 
-            if (pieceBitBoards[(int)Piece.K].CountBits() != 1
-                || pieceBitBoards[(int)Piece.k].CountBits() != 1)
+            if (partsLength < 5 || !int.TryParse(unparsedStringAsSpan[parts[4]], out fullMoveCounter))
+            {
+                _logger.Debug("No full move counter detected");
+            }
+
+            fullMoveCounter = Math.Clamp(fullMoveCounter, 1, Constants.MaxNumberOfMovesInAGame);
+
+            if (pieceBitboards[(int)Piece.K].CountBits() != 1
+                || pieceBitboards[(int)Piece.k].CountBits() != 1)
             {
                 throw new LynxException("Missing or extra kings");
             }
@@ -84,14 +89,14 @@ public static class FENParser
 #pragma warning restore S2139 // Exceptions should be either logged or rethrown but not both
 
         return success
-            ? new(pieceBitBoards, occupancyBitBoards, board, side, castlingRights, enPassant,
+            ? new(side, castlingRights, enPassant,
                 castlingData,
-                halfMoveClock/*, fullMoveCounter*/)
-            : throw new LynxException($"Error parsing {fen.ToString()}");
+                halfMoveClock, fullMoveCounter)
+            : throw new LynxException($"Error parsing {fen}");
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private static void ParseBoard(ReadOnlySpan<char> fen, BitBoard[] pieceBitBoards, BitBoard[] occupancyBitBoards, int[] board)
+    private static void ParseBoard(ReadOnlySpan<char> fen, Span<Bitboard> pieceBitboards, Span<Bitboard> occupancyBitboards, Span<int> board)
     {
         var rankIndex = 0;
         var end = fen.IndexOf('/');
@@ -100,26 +105,26 @@ public static class FENParser
         {
             var match = fen[..end];
 
-            ParseBoardSection(pieceBitBoards, board, rankIndex, match);
+            ParseBoardSection(pieceBitboards, board, rankIndex, match);
 
             fen = fen[(end + 1)..];
             end = fen.IndexOf('/');
             ++rankIndex;
         }
 
-        ParseBoardSection(pieceBitBoards, board, rankIndex, fen[..fen.IndexOf(' ')]);
+        ParseBoardSection(pieceBitboards, board, rankIndex, fen[..fen.IndexOf(' ')]);
 
         // Populate occupancies
         for (int piece = (int)Piece.P; piece <= (int)Piece.K; ++piece)
         {
-            occupancyBitBoards[(int)Side.White] |= pieceBitBoards[piece];
-            occupancyBitBoards[(int)Side.Black] |= pieceBitBoards[piece + 6];
+            occupancyBitboards[(int)Side.White] |= pieceBitboards[piece];
+            occupancyBitboards[(int)Side.Black] |= pieceBitboards[piece + 6];
         }
 
-        occupancyBitBoards[(int)Side.Both] = occupancyBitBoards[(int)Side.White] | occupancyBitBoards[(int)Side.Black];
+        occupancyBitboards[(int)Side.Both] = occupancyBitboards[(int)Side.White] | occupancyBitboards[(int)Side.Black];
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        static void ParseBoardSection(BitBoard[] pieceBitBoards, int[] board, int rankIndex, ReadOnlySpan<char> boardfenSection)
+        static void ParseBoardSection(Span<Bitboard> pieceBitboards, Span<int> board, int rankIndex, ReadOnlySpan<char> boardfenSection)
         {
             int fileIndex = 0;
 
@@ -141,13 +146,13 @@ public static class FENParser
                     'q' => Piece.q,
                     'k' => Piece.k,
 
-                    _ => Piece.None
+                    _ => Piece.None,
                 };
 
                 if (piece != Piece.None)
                 {
-                    var square = BitBoardExtensions.SquareIndex(rankIndex, fileIndex);
-                    pieceBitBoards[(int)piece] = pieceBitBoards[(int)piece].SetBit(square);
+                    var square = BitboardExtensions.SquareIndex(rankIndex, fileIndex);
+                    pieceBitboards[(int)piece] = pieceBitboards[(int)piece].SetBit(square);
                     board[square] = (int)piece;
                     ++fileIndex;
                 }
@@ -167,12 +172,12 @@ public static class FENParser
         {
             'w' or 'W' => Side.White,
             'b' or 'B' => Side.Black,
-            _ => throw new LynxException($"Unrecognized side: {side}")
+            _ => throw new LynxException($"Unrecognized side: {side}"),
         };
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private static CastlingData ParseStandardChessCastlingRights(ReadOnlySpan<char> castlingChars, ReadOnlySpan<BitBoard> pieceBitboards, out byte castlingRights)
+    private static CastlingData ParseStandardChessCastlingRights(ReadOnlySpan<char> castlingChars, ReadOnlySpan<Bitboard> pieceBitboards, out byte castlingRights)
     {
         if (castlingChars.ContainsAny(_DFRCCastlingRightsChars))
         {
@@ -182,18 +187,77 @@ public static class FENParser
             return ParseDFRCCastlingRights(castlingChars, pieceBitboards, out castlingRights);
         }
 
+        var isWhiteKingOnInitialSquare = pieceBitboards[(int)Piece.K].GetBit(Constants.InitialWhiteKingSquare);
+        var isBlackKingOnInitialSquare = pieceBitboards[(int)Piece.k].GetBit(Constants.InitialBlackKingSquare);
+
         castlingRights = 0;
+
         for (int i = 0; i < castlingChars.Length; ++i)
         {
-            castlingRights |= castlingChars[i] switch
+            var ch = castlingChars[i];
+            switch (ch)
             {
-                'K' => (byte)CastlingRights.WK,
-                'Q' => (byte)CastlingRights.WQ,
-                'k' => (byte)CastlingRights.BK,
-                'q' => (byte)CastlingRights.BQ,
-                '-' => castlingRights,
-                _ => throw new LynxException($"Unrecognized castling char: {castlingChars[i]}")
-            };
+                case 'K':
+                    {
+                        if (isWhiteKingOnInitialSquare && pieceBitboards[(int)Piece.R].GetBit(Constants.InitialWhiteKingsideRookSquare))
+                        {
+                            castlingRights |= (byte)CastlingRights.WK;
+                        }
+                        else
+                        {
+                            _logger.Warn("Castling right {CastlingRight} ignored: no white king on e1 or no white rook on h1. Set UCI_Chess960 if this is a DFRC position", ch);
+                        }
+
+                        break;
+                    }
+                case 'Q':
+                    {
+                        if (isWhiteKingOnInitialSquare && pieceBitboards[(int)Piece.R].GetBit(Constants.InitialWhiteQueensideRookSquare))
+                        {
+                            castlingRights |= (byte)CastlingRights.WQ;
+                        }
+                        else
+                        {
+                            _logger.Warn("Castling right {CastlingRight} ignored: no white king on e1 or no white rook on a1. Set UCI_Chess960 if this is a DFRC position", ch);
+                        }
+
+                        break;
+                    }
+                case 'k':
+                    {
+                        if (isBlackKingOnInitialSquare && pieceBitboards[(int)Piece.r].GetBit(Constants.InitialBlackKingsideRookSquare))
+                        {
+                            castlingRights |= (byte)CastlingRights.BK;
+                        }
+                        else
+                        {
+                            _logger.Warn("Castling right {CastlingRight} ignored: no black king on e8 or no black rook on h8. Set UCI_Chess960 if this is a DFRC position", ch);
+                        }
+
+                        break;
+                    }
+                case 'q':
+                    {
+                        if (isBlackKingOnInitialSquare && pieceBitboards[(int)Piece.r].GetBit(Constants.InitialBlackQueensideRookSquare))
+                        {
+                            castlingRights |= (byte)CastlingRights.BQ;
+                        }
+                        else
+                        {
+                            _logger.Warn("Castling right {CastlingRight} ignored: no black king on e8 or no black rook on a8. Set UCI_Chess960 if this is a DFRC position", ch);
+                        }
+
+                        break;
+                    }
+                case '-':
+                    {
+                        break;
+                    }
+                default:
+                    {
+                        throw new LynxException($"Unrecognized castling char: {ch}");
+                    }
+            }
         }
 
         return new CastlingData(
@@ -202,7 +266,7 @@ public static class FENParser
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private static CastlingData ParseDFRCCastlingRights(ReadOnlySpan<char> castlingChars, ReadOnlySpan<BitBoard> pieceBitboards, out byte castlingRights)
+    private static CastlingData ParseDFRCCastlingRights(ReadOnlySpan<char> castlingChars, ReadOnlySpan<Bitboard> pieceBitboards, out byte castlingRights)
     {
         // X-FEN uses KQkq notation when not ambiguous, with the letters referring to "the outermost rook of the affected side"
 
@@ -213,6 +277,9 @@ public static class FENParser
 
         var whiteKing = pieceBitboards[(int)Piece.K].GetLS1BIndex();
         var blackKing = pieceBitboards[(int)Piece.k].GetLS1BIndex();
+
+        var isWhiteKingOnBackRank = Constants.Rank(whiteKing) == 0;
+        var isBlackKingOnBackRank = Constants.Rank(blackKing) == 7;
 
         castlingRights = 0;
 
@@ -225,20 +292,25 @@ public static class FENParser
                     {
                         Debug.Assert(whiteKingsideRook == CastlingData.DefaultValues, $"Invalid castle character {ch}", $"Multiple white kingside rooks detected {whiteKingsideRook}");
 
-                        castlingRights |= (byte)CastlingRights.WK;
-
-                        for (int potentialRookSquareIndex = Constants.InitialWhiteKingsideRookSquare; potentialRookSquareIndex > whiteKing; --potentialRookSquareIndex)
+                        if (isWhiteKingOnBackRank)
                         {
-                            if (pieceBitboards[(int)Piece.R].GetBit(potentialRookSquareIndex))
+                            for (int potentialRookSquareIndex = Constants.InitialWhiteKingsideRookSquare; potentialRookSquareIndex > whiteKing; --potentialRookSquareIndex)
                             {
-                                whiteKingsideRook = potentialRookSquareIndex;
-                                break;
+                                if (pieceBitboards[(int)Piece.R].GetBit(potentialRookSquareIndex))
+                                {
+                                    whiteKingsideRook = potentialRookSquareIndex;
+                                    break;
+                                }
                             }
                         }
 
-                        if (whiteKingsideRook == CastlingData.DefaultValues)
+                        if (whiteKingsideRook != CastlingData.DefaultValues)
                         {
-                            throw new LynxException($"Invalid castling rights: {ch} specified, but no rook found");
+                            castlingRights |= (byte)CastlingRights.WK;
+                        }
+                        else
+                        {
+                            _logger.Warn("Castling right {CastlingRight} ignored: white king not on the first rank or no white rook on its kingside", ch);
                         }
 
                         break;
@@ -247,20 +319,25 @@ public static class FENParser
                     {
                         Debug.Assert(whiteQueensideRook == CastlingData.DefaultValues, $"Invalid castle character {ch}", $"Multiple white queenside rooks detected {whiteQueensideRook}");
 
-                        castlingRights |= (byte)CastlingRights.WQ;
-
-                        for (int potentialRookSquareIndex = Constants.InitialWhiteQueensideRookSquare; potentialRookSquareIndex < whiteKing; ++potentialRookSquareIndex)
+                        if (isWhiteKingOnBackRank)
                         {
-                            if (pieceBitboards[(int)Piece.R].GetBit(potentialRookSquareIndex))
+                            for (int potentialRookSquareIndex = Constants.InitialWhiteQueensideRookSquare; potentialRookSquareIndex < whiteKing; ++potentialRookSquareIndex)
                             {
-                                whiteQueensideRook = potentialRookSquareIndex;
-                                break;
+                                if (pieceBitboards[(int)Piece.R].GetBit(potentialRookSquareIndex))
+                                {
+                                    whiteQueensideRook = potentialRookSquareIndex;
+                                    break;
+                                }
                             }
                         }
 
-                        if (whiteQueensideRook == CastlingData.DefaultValues)
+                        if (whiteQueensideRook != CastlingData.DefaultValues)
                         {
-                            throw new LynxException($"Invalid castling rights: {ch} specified, but no rook found");
+                            castlingRights |= (byte)CastlingRights.WQ;
+                        }
+                        else
+                        {
+                            _logger.Warn("Castling right {CastlingRight} ignored: white king not on the first rank or no white rook on its queenside", ch);
                         }
 
                         break;
@@ -269,20 +346,25 @@ public static class FENParser
                     {
                         Debug.Assert(blackKingsideRook == CastlingData.DefaultValues, $"Invalid castle character {ch}", $"Multiple black kingside rooks detected {blackKingsideRook}");
 
-                        castlingRights |= (byte)CastlingRights.BK;
-
-                        for (int potentialRookSquareIndex = Constants.InitialBlackKingsideRookSquare; potentialRookSquareIndex > blackKing; --potentialRookSquareIndex)
+                        if (isBlackKingOnBackRank)
                         {
-                            if (pieceBitboards[(int)Piece.r].GetBit(potentialRookSquareIndex))
+                            for (int potentialRookSquareIndex = Constants.InitialBlackKingsideRookSquare; potentialRookSquareIndex > blackKing; --potentialRookSquareIndex)
                             {
-                                blackKingsideRook = potentialRookSquareIndex;
-                                break;
+                                if (pieceBitboards[(int)Piece.r].GetBit(potentialRookSquareIndex))
+                                {
+                                    blackKingsideRook = potentialRookSquareIndex;
+                                    break;
+                                }
                             }
                         }
 
-                        if (blackKingsideRook == CastlingData.DefaultValues)
+                        if (blackKingsideRook != CastlingData.DefaultValues)
                         {
-                            throw new LynxException($"Invalid castling rights: {ch} specified, but no rook found");
+                            castlingRights |= (byte)CastlingRights.BK;
+                        }
+                        else
+                        {
+                            _logger.Warn("Castling right {CastlingRight} ignored: black king not on the eighth rank or no black rook on its kingside", ch);
                         }
 
                         break;
@@ -291,20 +373,25 @@ public static class FENParser
                     {
                         Debug.Assert(blackQueensideRook == CastlingData.DefaultValues, $"Invalid castle character {ch}", $"Multiple black queenside rooks detected {blackQueensideRook}");
 
-                        castlingRights |= (byte)CastlingRights.BQ;
-
-                        for (int potentialRookSquareIndex = Constants.InitialBlackQueensideRookSquare; potentialRookSquareIndex < blackKing; ++potentialRookSquareIndex)
+                        if (isBlackKingOnBackRank)
                         {
-                            if (pieceBitboards[(int)Piece.r].GetBit(potentialRookSquareIndex))
+                            for (int potentialRookSquareIndex = Constants.InitialBlackQueensideRookSquare; potentialRookSquareIndex < blackKing; ++potentialRookSquareIndex)
                             {
-                                blackQueensideRook = potentialRookSquareIndex;
-                                break;
+                                if (pieceBitboards[(int)Piece.r].GetBit(potentialRookSquareIndex))
+                                {
+                                    blackQueensideRook = potentialRookSquareIndex;
+                                    break;
+                                }
                             }
                         }
 
-                        if (blackQueensideRook == CastlingData.DefaultValues)
+                        if (blackQueensideRook != CastlingData.DefaultValues)
                         {
-                            throw new LynxException($"Invalid castling rights: {ch} specified, but no rook found");
+                            castlingRights |= (byte)CastlingRights.BQ;
+                        }
+                        else
+                        {
+                            _logger.Warn("Castling right {CastlingRight} ignored: black king not on the eighth rank or no black rook on its queenside", ch);
                         }
 
                         break;
@@ -318,7 +405,18 @@ public static class FENParser
                     {
                         if (ch >= 'A' && ch <= 'H')
                         {
-                            var square = BitBoardExtensions.SquareIndex(rank: 7, file: ch - 'A');
+                            var square = BitboardExtensions.SquareIndex(rank: 7, file: ch - 'A');
+
+                            if (square == whiteKing)
+                            {
+                                throw new LynxException($"Invalid castle character {ch}: it matches white king square ({square})");
+                            }
+
+                            if (!isWhiteKingOnBackRank || !pieceBitboards[(int)Piece.R].GetBit(square))
+                            {
+                                _logger.Warn("Castling right {CastlingRight} ignored: white king not on the first rank or no white rook on {Square}", ch, (BoardSquare)square);
+                                break;
+                            }
 
                             if (square < whiteKing)
                             {
@@ -326,22 +424,30 @@ public static class FENParser
                                 castlingRights |= (byte)CastlingRights.WQ;
                                 whiteQueensideRook = square;
                             }
-                            else if (square > whiteKing)
+                            else
                             {
                                 Debug.Assert(whiteKingsideRook == CastlingData.DefaultValues, $"Invalid castle character {ch}", $"Multiple white kingside rooks detected {whiteKingsideRook}");
                                 castlingRights |= (byte)CastlingRights.WK;
                                 whiteKingsideRook = square;
                             }
-                            else
-                            {
-                                throw new LynxException($"Invalid castle character {ch}: it matches white king square ({square})");
-                            }
 
                             break;
                         }
-                        else if (ch >= 'a' && ch <= 'h')
+
+                        if (ch >= 'a' && ch <= 'h')
                         {
-                            var square = BitBoardExtensions.SquareIndex(rank: 0, file: ch - 'a');
+                            var square = BitboardExtensions.SquareIndex(rank: 0, file: ch - 'a');
+
+                            if (square == blackKing)
+                            {
+                                throw new LynxException($"Invalid castle character {ch}: it matches black king square ({square})");
+                            }
+
+                            if (!isBlackKingOnBackRank || !pieceBitboards[(int)Piece.r].GetBit(square))
+                            {
+                                _logger.Warn("Castling right {CastlingRight} ignored: black king not on the eighth rank or no black rook on {Square}", ch, (BoardSquare)square);
+                                break;
+                            }
 
                             if (square < blackKing)
                             {
@@ -349,15 +455,11 @@ public static class FENParser
                                 castlingRights |= (byte)CastlingRights.BQ;
                                 blackQueensideRook = square;
                             }
-                            else if (square > blackKing)
+                            else
                             {
                                 Debug.Assert(blackKingsideRook == CastlingData.DefaultValues, $"Invalid castle character {ch}", $"Multiple black kingside rooks detected {blackKingsideRook}");
                                 castlingRights |= (byte)CastlingRights.BK;
                                 blackKingsideRook = square;
-                            }
-                            else
-                            {
-                                throw new LynxException($"Invalid castle character {ch}: it matches black king square ({square})");
                             }
 
                             break;
@@ -372,7 +474,7 @@ public static class FENParser
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private static (BoardSquare EnPassant, bool Success) ParseEnPassant(ReadOnlySpan<char> enPassantSpan, BitBoard[] PieceBitBoards, Side side)
+    private static (BoardSquare EnPassant, bool Success) ParseEnPassant(ReadOnlySpan<char> enPassantSpan, ReadOnlySpan<Bitboard> PieceBitboards, Side side)
     {
         bool success = true;
         BoardSquare enPassant = BoardSquare.noSquare;
@@ -388,9 +490,9 @@ public static class FENParser
                 var pawnOffset = ((int)side << 4) - 8; // side == Side.White ? +8 : -8
                 var pawnSquare = (int)enPassant + pawnOffset;
 
-                var pawnBitBoard = PieceBitBoards[(int)Piece.P + Utils.PieceOffset(Utils.OppositeSide((int)side))];
+                var pawnBitboard = PieceBitboards[(int)Piece.P + Utils.PieceOffset(Utils.OppositeSide((int)side))];
 
-                if (!pawnBitBoard.GetBit(pawnSquare))
+                if (!pawnBitboard.GetBit(pawnSquare))
                 {
                     success = false;
                     enPassant = BoardSquare.noSquare;
@@ -409,7 +511,6 @@ public static class FENParser
         /// <summary>
         /// Fast alternative to Enum.TryParse
         /// </summary>
-        /// <returns></returns>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         static bool TryParseEnPassantSquare(ReadOnlySpan<char> enPassantSpan, out BoardSquare square)
         {
@@ -441,7 +542,7 @@ public static class FENParser
                 return false;
             }
 
-            square = (BoardSquare)BitBoardExtensions.SquareIndex(8 - rank, file);
+            square = (BoardSquare)BitboardExtensions.SquareIndex(8 - rank, file);
             return true;
         }
     }

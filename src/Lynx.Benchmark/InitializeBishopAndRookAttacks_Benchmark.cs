@@ -18,15 +18,18 @@ public class InitializeBishopAndRookAttacks_Benchmark : BaseBenchmark
 
     public class CustomPosition
     {
-        private readonly BitBoard[][] _pawnAttacks = new BitBoard[2][];
-        private readonly BitBoard[] _knightAttacks = new BitBoard[64];
-        private readonly BitBoard[] _kingAttacks = new BitBoard[64];
+        private readonly Bitboard[][] _pawnAttacks = new Bitboard[2][];
+        private readonly Bitboard[] _knightAttacks = new Bitboard[64];
+        private readonly Bitboard[] _kingAttacks = new Bitboard[64];
 
-        private readonly BitBoard[] _bishopOccupancyMasks = new BitBoard[64];
-        private readonly BitBoard[] _rookOccupancyMasks = new BitBoard[64];
+        private readonly Bitboard[] _bishopOccupancyMasks = new Bitboard[64];
+        private readonly Bitboard[] _rookOccupancyMasks = new Bitboard[64];
 
-        private readonly BitBoard[][] _bishopAttacks = new BitBoard[64][];
-        private readonly BitBoard[][] _rookAttacks = new BitBoard[64][];
+        private readonly Bitboard[][] _bishopAttacks = new Bitboard[64][];
+        private readonly Bitboard[][] _rookAttacks = new Bitboard[64][];
+
+        private readonly PinnedArray<Bitboard>? _magicAttacks;
+        private readonly PinnedArray<Attacks.MagicEntry>? _magicEntries;
 
         public CustomPosition()
         {
@@ -34,8 +37,7 @@ public class InitializeBishopAndRookAttacks_Benchmark : BaseBenchmark
             _pawnAttacks = AttackGenerator.InitializePawnAttacks();
             _knightAttacks = AttackGenerator.InitializeKnightAttacks();
 
-            (_bishopOccupancyMasks, _bishopAttacks) = AttackGenerator.InitializeBishopMagicAttacks();
-            (_rookOccupancyMasks, _rookAttacks) = AttackGenerator.InitializeRookMagicAttacks();
+            (_magicAttacks, _magicEntries) = AttackGenerator.InitializeBishopAndRookMagicAttacks();
         }
 
         /// <summary>
@@ -45,8 +47,7 @@ public class InitializeBishopAndRookAttacks_Benchmark : BaseBenchmark
         {
             InitializePawnKnightAndKingAttacks();
 
-            (_bishopOccupancyMasks, _bishopAttacks) = AttackGenerator.InitializeBishopMagicAttacks();
-            (_rookOccupancyMasks, _rookAttacks) = AttackGenerator.InitializeRookMagicAttacks();
+            (_magicAttacks, _magicEntries) = AttackGenerator.InitializeBishopAndRookMagicAttacks();
         }
 
         /// <summary>

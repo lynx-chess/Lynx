@@ -2,6 +2,7 @@
 using NLog;
 using System.Buffers;
 using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
 
 namespace Lynx.Model;
 
@@ -10,17 +11,22 @@ public sealed class Game : IDisposable
     private static readonly Logger _logger = LogManager.GetCurrentClassLogger();
 
 #if DEBUG
-#pragma warning disable CA1002 // Do not expose generic lists
+#pragma warning disable CA1002, MA0016 // Do not expose generic lists
     public List<Move> MoveHistory { get; }
-#pragma warning restore CA1002 // Do not expose generic lists
+#pragma warning restore CA1002, MA0016 // Do not expose generic lists
 #endif
 
-    //private int _positionHashHistoryPointerBeforeLastSearch;
+    private int _positionHashHistoryPointerBeforeLastSearch;
     private int _positionHashHistoryPointer;
+    private int _lastNullMoveHashHistoryPointer;
+
+    /// <summary>
+    /// [<see cref="Constants.HalfMovesCounterLength"/>]
+    /// </summary>
     private readonly ulong[] _positionHashHistory;
 
     /// <summary>
-    /// Indexed by ply
+    /// At least [Configuration.EngineSettings.MaxDepth + EvaluationConstants.ContinuationHistoryPlyCount + Constants.ArrayDepthMargin], indexed by ply
     /// </summary>
     private readonly PlyStackEntry[] _stack;
 
@@ -28,17 +34,21 @@ public sealed class Game : IDisposable
 
     public int HalfMovesWithoutCaptureOrPawnMove { get; set; }
 
+    public int FullMoves { get; set; } = 1;
+
+    public int Ply => ((FullMoves - 1) * 2) + (CurrentPosition.Side == Side.Black ? 1 : 0);
+
     public Position CurrentPosition { get; }
 
     public Position PositionBeforeLastSearch { get; }
 
-    public string FEN => CurrentPosition.FEN(HalfMovesWithoutCaptureOrPawnMove);
+    public string FEN => CurrentPosition.FEN(HalfMovesWithoutCaptureOrPawnMove, FullMoves);
 
     private Game()
     {
-        _positionHashHistory = ArrayPool<ulong>.Shared.Rent(Constants.MaxNumberMovesInAGame);
+        _positionHashHistory = ArrayPool<ulong>.Shared.Rent(Constants.HalfMovesCounterLength);
 
-        _stack = ArrayPool<PlyStackEntry>.Shared.Rent(Constants.MaxNumberMovesInAGame + EvaluationConstants.ContinuationHistoryPlyCount);
+        _stack = ArrayPool<PlyStackEntry>.Shared.Rent(Configuration.EngineSettings.MaxDepth + EvaluationConstants.ContinuationHistoryPlyCount + Constants.ArrayDepthMargin);
         for (int i = 0; i < _stack.Length; ++i)
         {
             _stack[i].Reset();
@@ -48,7 +58,9 @@ public sealed class Game : IDisposable
         PositionBeforeLastSearch = new Position(CurrentPosition);
 
 #if DEBUG
-        MoveHistory = new(Constants.MaxNumberMovesInAGame);
+#pragma warning disable IDE0028 // Simplify collection initialization - suggested syntax causes issues for some .NET 10 SDK versions
+        MoveHistory = new(Constants.MaxNumberOfHalfMovesInAGame);
+#pragma warning restore IDE0028 // Simplify collection initialization
 #endif
     }
 
@@ -67,7 +79,6 @@ public sealed class Game : IDisposable
     {
         try
         {
-
             // We divide the position command in these two sections:
             // "position startpos                       ||"
             // "position startpos                       || moves e2e4 e7e5"
@@ -102,6 +113,7 @@ public sealed class Game : IDisposable
     private void Populate(ReadOnlySpan<char> fen, ReadOnlySpan<char> rawMoves)
     {
         _positionHashHistoryPointer = 0;
+        _lastNullMoveHashHistoryPointer = 0;
 
         for (int i = 0; i < _stack.Length; ++i)
         {
@@ -112,8 +124,7 @@ public sealed class Game : IDisposable
         MoveHistory.Clear();
 #endif
 
-        var parsedFen = FENParser.ParseFEN(fen);
-        CurrentPosition.PopulateFrom(parsedFen);
+        var parsedFen = CurrentPosition.PopulateFrom(fen);
 
         if (!CurrentPosition.IsValid())
         {
@@ -122,10 +133,7 @@ public sealed class Game : IDisposable
 
         AddToPositionHashHistory(CurrentPosition.UniqueIdentifier);
         HalfMovesWithoutCaptureOrPawnMove = parsedFen.HalfMoveClock;
-
-        Span<BitBoard> attacks = stackalloc BitBoard[12];
-        Span<BitBoard> attacksBySide = stackalloc BitBoard[2];
-        var evaluationContext = new EvaluationContext(attacks, attacksBySide);
+        FullMoves = parsedFen.FullMoveCounter;
 
         Span<Move> movePool = stackalloc Move[Constants.MaxNumberOfPseudolegalMovesInAPosition];
 
@@ -141,7 +149,8 @@ public sealed class Game : IDisposable
             }
 
             var moveString = rawMoves[moveRanges[i]];
-            var moveList = MoveGenerator.GenerateAllMoves(CurrentPosition, ref evaluationContext, movePool);
+
+            var moveList = MoveGenerator.GenerateAllMoves(CurrentPosition, movePool);
 
             // TODO: consider creating moves on the fly
             if (!MoveExtensions.TryParseFromUCIString(moveString, moveList, out var parsedMove))
@@ -154,7 +163,7 @@ public sealed class Game : IDisposable
         }
 
         PositionBeforeLastSearch.ResetTo(CurrentPosition);
-        //_positionHashHistoryPointerBeforeLastSearch = _positionHashHistoryPointer;
+        _positionHashHistoryPointerBeforeLastSearch = _positionHashHistoryPointer;
     }
 
     /// <summary>
@@ -168,11 +177,13 @@ public sealed class Game : IDisposable
     ///     At depth 3, there's a capture, but the eval should still be 0
     ///     At depth 4 there's no capture, but the eval should still be 0
     /// </remarks>
-    /// <returns>true if threefol/50 moves repetition is possible (since both captures and pawn moves are irreversible)</returns>
+    /// <returns>true if threefold/50 moves repetition is possible (since both captures and pawn moves are irreversible)</returns>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public bool Update50movesRule(Move moveToPlay)
     {
         var isCapture = moveToPlay.CapturedPiece() != (int)Piece.None;
+
+#pragma warning disable MA0071 // Avoid using redundant else
         if (isCapture)
         {
             if (HalfMovesWithoutCaptureOrPawnMove < 100)
@@ -204,23 +215,31 @@ public sealed class Game : IDisposable
 
             return true;
         }
+#pragma warning restore MA0071 // Avoid using redundant else
     }
 
     /// <summary>
     /// Basic algorithm described in https://web.archive.org/web/20201107002606/https://marcelk.net/2013-04-06/paper/upcoming-rep-v2.pdf
     /// </summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public bool IsThreefoldRepetition()
+    public bool IsThreefoldRepetition(int ply)
     {
         var currentHash = CurrentPosition.UniqueIdentifier;
 
-        // [_positionHashHistoryPointer - 1] would be the last one, we want to start searching 2 ealier and finish HalfMovesWithoutCaptureOrPawnMove earlier
-        var limit = Math.Max(0, _positionHashHistoryPointer - 1 - HalfMovesWithoutCaptureOrPawnMove);
+        var twofoldRepetitionDetected = false;
+
+        // [_positionHashHistoryPointer - 1] would be the last one, we want to start searching 2 earlier and finish HalfMovesWithoutCaptureOrPawnMove earlier
+        var limit = Math.Max(_lastNullMoveHashHistoryPointer, _positionHashHistoryPointer - 1 - HalfMovesWithoutCaptureOrPawnMove);
         for (int i = _positionHashHistoryPointer - 3; i >= limit; i -= 2)
         {
             if (currentHash == _positionHashHistory[i])
             {
-                return true;
+                if (ply > 0 || twofoldRepetitionDetected)
+                {
+                    return true;
+                }
+
+                twofoldRepetitionDetected = true;
             }
         }
 
@@ -228,25 +247,31 @@ public sealed class Game : IDisposable
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public bool Is50MovesRepetition(ref EvaluationContext evaluationContext)
+    public bool Is50MovesRepetition()
     {
         if (HalfMovesWithoutCaptureOrPawnMove < 100)
         {
             return false;
         }
 
-        return !CurrentPosition.IsInCheck() || MoveGenerator.CanGenerateAtLeastAValidMove(CurrentPosition, ref evaluationContext);
+        return Is50MovesRepetitionOrCheckmate();
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private bool Is50MovesRepetitionOrCheckmate()
+    {
+        return !CurrentPosition.IsInCheck() || MoveGenerator.CanGenerateAtLeastAValidMove(CurrentPosition);
     }
 
     /// <summary>
     /// To be used in online tb proving only, in combination with the result of <see cref="CopyPositionHashHistory"/>
     /// </summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static bool IsThreefoldRepetition(ReadOnlySpan<ulong> positionHashHistory, Position position, int halfMovesWithoutCaptureOrPawnMove = Constants.MaxNumberMovesInAGame)
+    public static bool IsThreefoldRepetition(ReadOnlySpan<ulong> positionHashHistory, Position position, int halfMovesWithoutCaptureOrPawnMove = Constants.MaxNumberOfHalfMovesInAGame)
     {
         var currentHash = position.UniqueIdentifier;
 
-        // Since positionHashHistory hasn't been updated with position, [Count] would be the last one, so we want to start searching 2 ealier
+        // Since positionHashHistory hasn't been updated with position, [Count] would be the last one, so we want to start searching 2 earlier
         var limit = Math.Max(0, positionHashHistory.Length - halfMovesWithoutCaptureOrPawnMove);
         for (int i = positionHashHistory.Length - 2; i >= limit; i -= 2)
         {
@@ -265,6 +290,61 @@ public sealed class Game : IDisposable
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static bool Is50MovesRepetition(int halfMovesWithoutCaptureOrPawnMove) => halfMovesWithoutCaptureOrPawnMove >= 100;
 
+    /// <summary>
+    /// Algorithm that detects cycles one ply before they appear in the search of a game tree
+    /// Based on https://web.archive.org/web/20201107002606/https://marcelk.net/2013-04-06/paper/upcoming-rep-v2.pdf
+    /// Implementation inspired by Stockfish, Stormphrax and Viridithas
+    /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public unsafe bool HasUpcomingRepetition()
+    {
+        var end = Math.Min(HalfMovesWithoutCaptureOrPawnMove, _positionHashHistoryPointer - 1 - _lastNullMoveHashHistoryPointer);
+
+        if (end < 3)
+        {
+            return false;
+        }
+
+        var occupancy = CurrentPosition.OccupancyBitboards[(int)Side.Both];
+
+        ref var current = ref Unsafe.Add(ref MemoryMarshal.GetArrayDataReference(_positionHashHistory), _positionHashHistoryPointer - 1);
+
+        var originalKey = current;
+        var sideHash = ZobristTable.SideHash();
+
+        var other = originalKey ^ Unsafe.Subtract(ref current, 1) ^ sideHash;
+
+        for (int d = 3; d <= end; d += 2)
+        {
+            var previous = Unsafe.Subtract(ref current, d);
+
+            other ^= Unsafe.Subtract(ref current, d - 1) ^ previous ^ sideHash;
+            if (other != 0)
+            {
+                continue;
+            }
+
+            if (Cuckoo.TryGetMove(originalKey ^ previous, out var from, out var to)
+                && (occupancy & Attacks.RaysBetween(from, to)).Empty())
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public ulong PreviousPositionHash(int nPliesAgo)
+    {
+        // (_positionHashHistoryPointer - 1) points to the hash of the current position itself
+        var index = _positionHashHistoryPointer - 1 - nPliesAgo;
+
+        return index >= 0
+            ? _positionHashHistory[index]
+            : 0;
+    }
+
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public GameState MakeMove(Move moveToPlay)
     {
@@ -277,6 +357,13 @@ public sealed class Game : IDisposable
 #endif
             AddToPositionHashHistory(CurrentPosition.UniqueIdentifier);
             Update50movesRule(moveToPlay);
+
+            HalfMovesWithoutCaptureOrPawnMove = Math.Min(Constants.MaxNumberOfHalfMovesInAGame, HalfMovesWithoutCaptureOrPawnMove);
+
+            if (CurrentPosition.Side == Side.White)
+            {
+                ++FullMoves;
+            }
         }
         else
         {
@@ -295,7 +382,8 @@ public sealed class Game : IDisposable
     public void ResetCurrentPositionToBeforeSearchState()
     {
         CurrentPosition.ResetTo(PositionBeforeLastSearch);
-        //_positionHashHistoryPointer = _positionHashHistoryPointerBeforeLastSearch;    // TODO
+        _positionHashHistoryPointer = _positionHashHistoryPointerBeforeLastSearch;
+        _lastNullMoveHashHistoryPointer = 0;
     }
 
     public void UpdateInitialPosition()
@@ -304,7 +392,7 @@ public sealed class Game : IDisposable
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public void UpdateMoveinStack(int n, Move move) => _stack[n + EvaluationConstants.ContinuationHistoryPlyCount].Move = move;
+    public void UpdateMoveInStack(int n, Move move) => _stack[n + EvaluationConstants.ContinuationHistoryPlyCount].Move = move;
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public Move ReadMoveFromStack(int n) => _stack[n + EvaluationConstants.ContinuationHistoryPlyCount].Move;
@@ -329,6 +417,24 @@ public sealed class Game : IDisposable
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public void RemoveFromPositionHashHistory() => --_positionHashHistoryPointer;
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public int AddNullMoveToPositionHashHistory(ulong hash)
+    {
+        var previousNullMovePointer = _lastNullMoveHashHistoryPointer;
+
+        AddToPositionHashHistory(hash);
+        _lastNullMoveHashHistoryPointer = _positionHashHistoryPointer - 1;
+
+        return previousNullMovePointer;
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public void RemoveNullMoveFromPositionHashHistory(int previousNullMovePointer)
+    {
+        RemoveFromPositionHashHistory();
+        _lastNullMoveHashHistoryPointer = previousNullMovePointer;
+    }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public ulong[] CopyPositionHashHistory() => _positionHashHistory[.._positionHashHistoryPointer];

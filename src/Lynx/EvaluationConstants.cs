@@ -16,17 +16,23 @@ public static class EvaluationConstants
 
     public static ReadOnlySpan<double> Bs => [9.39499192, -0.02030904, 11.00261578, 34.82067134];
 
+    public static ReadOnlySpan<int> GamePhaseByPiece =>
+    [
+        0, 1, 1, 2, 4, 0,
+        0, 1, 1, 2, 4, 0,
+    ];
+
     public const int MaxPhase = 24;
 
     /// <summary>
-    /// 2 x <see cref="Constants.AbsoluteMaxDepth"/> x <see cref="Constants.MaxNumberOfPseudolegalMovesInAPosition"/>
+    /// 2 x (<see cref="Configuration.EngineSettings.MaxDepth"/> + <see cref="Constants.ArrayDepthMargin"/>) x <see cref="Constants.MaxNumberOfPseudolegalMovesInAPosition"/>
     /// </summary>
     public static readonly int[][][] LMRReductions = new int[2][][];
 
     public static readonly int[] HistoryBonus = new int[Configuration.EngineSettings.MaxDepth + Constants.ArrayDepthMargin];
     public static readonly int[] HistoryMalus = new int[Configuration.EngineSettings.MaxDepth + Constants.ArrayDepthMargin];
 
-    public static readonly BitBoard[] KingRing = new BitBoard[64];
+    public static readonly Bitboard[] KingRing = new Bitboard[64];
 
     public const int LMRScaleFactor = 100;
 
@@ -34,7 +40,7 @@ public static class EvaluationConstants
 
     public const int CorrHistScaleFactor = 100;
 
-    static EvaluationConstants()
+    static unsafe EvaluationConstants()
     {
         var quietReductions = LMRReductions[0] = new int[Configuration.EngineSettings.MaxDepth + Constants.ArrayDepthMargin][];
         var noisyReductions = LMRReductions[1] = new int[Configuration.EngineSettings.MaxDepth + Constants.ArrayDepthMargin][];
@@ -74,7 +80,7 @@ public static class EvaluationConstants
         {
             KingRing[square] = Attacks.KingAttacks[square];
 
-            var rank = Constants.Rank[square];
+            var rank = Constants.Rank(square);
 
             if (rank == 0)
             {
@@ -100,7 +106,7 @@ public static class EvaluationConstants
     ///      Queen              101    201    301    401    501    0
     ///       King              100    200    300    400    500    0
     /// </summary>
-    public static readonly int[][] MostValueableVictimLeastValuableAttacker =
+    public static readonly int[][] MostValuableVictimLeastValuableAttacker =
     [         //    P     N     B     R      Q  K    p    n      b    r      q          k
         /* P */ [   0,    0,    0,    0,     0, 0,  1500, 4000, 4500, 5500, 11500 ], // 0],
         /* N */ [   0,    0,    0,    0,     0, 0,  1400, 3900, 4400, 5400, 11400 ], // 0],
@@ -120,7 +126,7 @@ public static class EvaluationConstants
     [
         1000, 3500, 4000, 5000, 11000, 0,
         1000, 3500, 4000, 5000, 11000, 0,
-        0
+        0,
     ];
 
     /// <summary>
@@ -137,6 +143,11 @@ public static class EvaluationConstants
     /// Min eval, including checkmate values
     /// </summary>
     public const int MinEval = -32_000;    // -CheckMateBaseEvaluation - (Constants.AbsoluteMaxDepth + 45) * 10;
+
+    /// <summary>
+    /// Eval when the game is unavoidably drawn (threefold repetition, 50-move rule, insufficient material, etc.)
+    /// </summary>
+    public const int DrawScore = 0;
 
     /// <summary>
     /// Minimum evaluation for a position to be White checkmate
@@ -178,7 +189,7 @@ public static class EvaluationConstants
     /// It needs to be positive or negative high enough to avoid draw adjudications
     /// It needs to be negative low enough or positive to avoid loss adjudications
     /// It needs to be negative low or positive low enough to prevent 'emergency moves' from being chosen over real moves,
-    /// sspecially if those other moves have positive scores
+    /// especially if those other moves have positive scores
     /// </summary>
     public const int EmergencyMoveScore = -66;
 
@@ -189,6 +200,8 @@ public static class EvaluationConstants
     public const int QueenPromotionWithCaptureBaseValue = GoodCaptureMoveBaseScoreValue + PromotionMoveScoreValue;
 
     public const int GoodCaptureMoveBaseScoreValue = 1_048_576;
+
+    public const int GoodCaptureMoveCutoff = FirstKillerMoveValue;
 
     public const int FirstKillerMoveValue = 524_288;
 
@@ -208,9 +221,24 @@ public static class EvaluationConstants
     /// </summary>
     public const int BaseMoveScore = int.MinValue / 2;
 
+    /// <summary>
+    /// Ordering malus for knights and bishops attacked by pawns
+    /// </summary>
+    public const int LesserAttackerMinorScore = 4_096;
+
+    /// <summary>
+    /// Ordering malus for rooks attacked by pawns, knights or bishops
+    /// </summary>
+    public const int LesserAttackerRookScore = 7_168;
+
+    /// <summary>
+    /// Ordering malus for queens attacked by pawns, knights, bishops or rooks
+    /// </summary>
+    public const int LesserAttackerQueenScore = 14_336;
+
     #endregion
 
-    public const int ContinuationHistoryPlyCount = 1;
+    public const int ContinuationHistoryPlyCount = 2;
 }
 
 #pragma warning restore IDE1006 // Naming Styles

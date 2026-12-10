@@ -3,6 +3,7 @@ using System.Numerics;
 using System.Reflection;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using System.Text.Json.Serialization.Metadata;
 
 namespace Lynx;
 
@@ -89,13 +90,13 @@ internal sealed class SPSAAttribute<T> : Attribute
     {
         T val = GetPropertyValue(property);
 
-#pragma warning disable IL2026 // Members annotated with 'RequiresUnreferencedCodeAttribute' require dynamic access otherwise can break functionality when trimming application code
+        var typeInfo = (JsonTypeInfo<WeatherFactoryOutput<T>>)_jsonSerializerOptions.GetTypeInfo(typeof(WeatherFactoryOutput<T>));
+
         return KeyValuePair.Create(
             property.Name,
             JsonSerializer.SerializeToNode(
                 new WeatherFactoryOutput<T>(val, MinValue, MaxValue, Step),
-                _jsonSerializerOptions));
-#pragma warning restore IL2026 // Members annotated with 'RequiresUnreferencedCodeAttribute' require dynamic access otherwise can break functionality when trimming application code
+                typeInfo));
     }
 }
 

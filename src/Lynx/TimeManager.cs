@@ -15,9 +15,10 @@ public static class TimeManager
 
     private static readonly Logger _logger = LogManager.GetCurrentClassLogger();
 
-    public static SearchConstraints CalculateTimeManagement(Game game, GoCommand goCommand)
+    public static SearchConstraints CalculateTimeManagement(Game game, GoCommand goCommand, Move[] searchMoves)
     {
-        int maxDepth = -1;
+        int maxDepth = SearchConstraints.DefaultMaxDepth;
+        ulong maxNodes = SearchConstraints.DefaultMaxNodes;
         int hardLimitTimeBound = SearchConstraints.DefaultHardLimitTimeBound;
         int softLimitTimeBound = SearchConstraints.DefaultSoftLimitTimeBound;
 
@@ -55,7 +56,7 @@ public static class TimeManager
         }
         else if (goCommand.MoveTime > 0)
         {
-            softLimitTimeBound = hardLimitTimeBound = goCommand.MoveTime - engineGuiCommunicationTimeOverhead;
+            hardLimitTimeBound = goCommand.MoveTime;
             _logger.Info("Time to move: {0}ms", hardLimitTimeBound);
         }
         else if (goCommand.Depth > 0)
@@ -67,13 +68,32 @@ public static class TimeManager
             maxDepth = Configuration.EngineSettings.MaxDepth;
             _logger.Info("Infinite search (depth {0})", maxDepth);
         }
+        else if (goCommand.Nodes > 0)
+        {
+            if (!Configuration.EngineSettings.SoftNodes)
+            {
+                _logger.Warn("Nodes will be treated as soft nodes, since hard nodes aren't supported. Please enable SoftNodes via UCI (or configuration) before sending 'go nodes' commands to avoid this warning");
+            }
+
+            var fudgingAmount = Configuration.EngineSettings.SoftNodeFudging;
+            var extraNodes = fudgingAmount <= 0 ? 0 : Random.Shared.Next(-fudgingAmount, +fudgingAmount);
+
+            maxNodes = goCommand.Nodes + (ulong)extraNodes;
+
+            // This limit makes up for the lack of hard nodes, to avoid 'hangs' in search explosions
+            hardLimitTimeBound = (int)Math.Max(
+                (ulong)Configuration.EngineSettings.Datagen_GenFens_MinHardTimeBound,
+                3 * maxNodes * 1000 / Configuration.EngineSettings.Estimated_NPS);
+
+            _logger.Info("Soft nodes search (nodes {0}, hard time bound {1}ms)", maxNodes, hardLimitTimeBound);
+        }
         else
         {
             maxDepth = Engine.DefaultMaxDepth;
             _logger.Warn("Unexpected or unsupported go command");
         }
 
-        return new(hardLimitTimeBound, softLimitTimeBound, maxDepth);
+        return new(hardLimitTimeBound, softLimitTimeBound, maxDepth, maxNodes, searchMoves);
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -106,8 +126,8 @@ public static class TimeManager
         double bestMoveStabilityFactor = BestMoveStabilityValues[Math.Min(bestMoveStability, BestMoveStabilityValues.Length - 1)];
         scale *= bestMoveStabilityFactor;
 
-        // ⌛ Score stability: if score improves, we spend less timespend in the search
-        if (depth >= Configuration.EngineSettings.ScoreStabiity_MinDepth)
+        // ⌛ Score stability: if score improves, we spend less time spent in the search
+        if (depth >= Configuration.EngineSettings.ScoreStability_MinDepth)
         {
             scoreStabilityFactor = CalculateScoreStability(scoreDelta);
             scale *= scoreStabilityFactor;
@@ -182,7 +202,6 @@ public static class TimeManager
     /// Moves 479-489: 40 40 40 40 40 40 40 40 40 40 40 40 40 42 42 42 42 42 42 42
     /// </summary>
     /// <param name="expectedMovesLeft"></param>
-    /// <returns></returns>
     private static int MovesDivisor(int expectedMovesLeft)
     {
         return (int)(expectedMovesLeft * Configuration.EngineSettings.MoveDivisor);

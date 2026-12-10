@@ -5,20 +5,28 @@ using System.Runtime.CompilerServices;
 namespace Lynx;
 
 /// <summary>
-/// Implementation based on Stormprhax, some comments and clarifications from Altair
+/// Implementation based on Stormphrax, some comments and clarifications from Altair
 /// </summary>
-public static class SEE
+public static unsafe class SEE
 {
     #pragma warning disable IDE0055 // Discard formatting in this region
 
-    private static ReadOnlySpan<int> PieceValues =>
+    internal static ReadOnlySpan<int> PieceValues =>
     [
         100, 450, 450, 650, 1250, 0,
         100, 450, 450, 650, 1250, 0,
-        0
+        0,
     ];
 
     #pragma warning restore IDE0055
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static int PieceValue(int piece)
+    {
+        Debug.Assert((uint)piece < 13);
+
+        return SearchTablesPinned.SEEPieceValues[piece];
+    }
 
     /// <summary>
     /// Doesn't handle non-captures, promotions and en-passants
@@ -27,12 +35,12 @@ public static class SEE
     public static bool IsGoodCapture(Position position, Move move, int threshold = 0)
     {
         Debug.Assert(move.CapturedPiece() != (int)Piece.None, "Assert fail", $"{nameof(IsGoodCapture)} doesn't handle non-capture moves");
-        Debug.Assert(move.PromotedPiece() == default, "Assert fail", $"{nameof(IsGoodCapture)} doesn't handle promotion moves");
-        Debug.Assert(!move.IsEnPassant(), "Assert fail", $"{nameof(IsGoodCapture)} potentially doesn't handle en-passant moves");
+        Debug.Assert(move.PromotedPiece() == default || move.CapturedPiece() != (int)Piece.None, "Assert fail", $"{nameof(IsGoodCapture)} doesn't handle promotion moves without captures");
+        Debug.Assert(!move.IsEnPassant() || move.CapturedPiece() != (int)Piece.None, "Assert fail", $"{nameof(IsGoodCapture)} doesn't handle en-passant moves if they aren't marked as captures too");
 
         var sideToMove = position.Side;
 
-        var score = PieceValues[move.CapturedPiece()] - threshold;    // Gain() - threshold
+        var score = PieceValue(move.CapturedPiece()) - threshold;    // Gain() - threshold
 
         // If taking the opponent's piece without any risk is still negative
         if (score < 0)
@@ -41,7 +49,7 @@ public static class SEE
         }
 
         var next = move.Piece();
-        score -= PieceValues[next];
+        score -= PieceValue(next);
 
         // If risking our piece being fully lost and the exchange value is still >= 0
         if (score >= 0)
@@ -51,9 +59,9 @@ public static class SEE
 
         var targetSquare = move.TargetSquare();
 
-        var occupancy = position.OccupancyBitBoards[(int)Side.Both]
-            ^ BitBoardExtensions.SquareBit(move.SourceSquare())
-            ^ BitBoardExtensions.SquareBit(targetSquare);
+        var occupancy = position.OccupancyBitboards[(int)Side.Both]
+            ^ BitboardExtensions.SquareBit(move.SourceSquare())
+            ^ BitboardExtensions.SquareBit(targetSquare);
 
         var queens = position.Queens;
         var bishops = queens | position.Bishops;
@@ -65,7 +73,7 @@ public static class SEE
 
         while (true)
         {
-            var ourAttackers = attackers & position.OccupancyBitBoards[us];
+            var ourAttackers = attackers & position.OccupancyBitboards[us];
 
             if (ourAttackers.Empty())
             {
@@ -88,14 +96,14 @@ public static class SEE
             // Removing used pieces from attackers
             attackers &= occupancy;
 
-            score = -score - 1 - PieceValues[nextPiece];
+            score = -score - 1 - PieceValue(nextPiece);
             us = Utils.OppositeSide(us);
 
             if (score >= 0)
             {
                 // Our only attacker is our king, but the opponent still has defenders
                 if ((nextPiece == (int)Piece.K)
-                    && (attackers & position.OccupancyBitBoards[us]).NotEmpty())
+                    && (attackers & position.OccupancyBitboards[us]).NotEmpty())
                 {
                     us = Utils.OppositeSide(us);
                 }
@@ -127,7 +135,7 @@ public static class SEE
             ? move.PromotedPiece()
             : move.Piece();
 
-        score -= PieceValues[next];
+        score -= PieceValue(next);
 
         // If risking our piece being fully lost and the exchange value is still >= 0
         if (score >= 0)
@@ -137,9 +145,9 @@ public static class SEE
 
         var targetSquare = move.TargetSquare();
 
-        var occupancy = position.OccupancyBitBoards[(int)Side.Both]
-            ^ BitBoardExtensions.SquareBit(move.SourceSquare())
-            ^ BitBoardExtensions.SquareBit(targetSquare);
+        var occupancy = position.OccupancyBitboards[(int)Side.Both]
+            ^ BitboardExtensions.SquareBit(move.SourceSquare())
+            ^ BitboardExtensions.SquareBit(targetSquare);
 
         var queens = position.Queens;
         var bishops = queens | position.Bishops;
@@ -151,7 +159,7 @@ public static class SEE
 
         while (true)
         {
-            var ourAttackers = attackers & position.OccupancyBitBoards[us];
+            var ourAttackers = attackers & position.OccupancyBitboards[us];
 
             if (ourAttackers.Empty())
             {
@@ -174,14 +182,14 @@ public static class SEE
             // Removing used pieces from attackers
             attackers &= occupancy;
 
-            score = -score - 1 - PieceValues[nextPiece];
+            score = -score - 1 - PieceValue(nextPiece);
             us = Utils.OppositeSide(us);
 
             if (score >= 0)
             {
                 // Our only attacker is our king, but the opponent still has defenders
                 if ((nextPiece == (int)Piece.K)
-                    && (attackers & position.OccupancyBitBoards[us]).NotEmpty())
+                    && (attackers & position.OccupancyBitboards[us]).NotEmpty())
                 {
                     us = Utils.OppositeSide(us);
                 }
@@ -200,17 +208,18 @@ public static class SEE
         {
             return 0;
         }
-        else if (move.IsEnPassant())
+
+        if (move.IsEnPassant())
         {
-            return PieceValues[(int)Piece.P];
+            return PieceValue((int)Piece.P);
         }
 
         var promotedPiece = move.PromotedPiece();
 
 #pragma warning disable S3358 // Ternary operators should not be nested
         return promotedPiece == default
-            ? PieceValues[move.CapturedPiece()]
-            : PieceValues[promotedPiece] - PieceValues[(int)Piece.P] + PieceValues[move.CapturedPiece()];
+            ? PieceValue(move.CapturedPiece())
+            : PieceValue(promotedPiece) - PieceValue((int)Piece.P) + PieceValue(move.CapturedPiece());
 #pragma warning restore S3358 // Ternary operators should not be nested
     }
 
@@ -218,13 +227,13 @@ public static class SEE
     /// Returns only <see cref="Side.White"/> pieces
     /// </summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private static int PopLeastValuableAttacker(Position position, ref BitBoard occupancy, BitBoard attackers, int color)
+    private static int PopLeastValuableAttacker(Position position, ref Bitboard occupancy, Bitboard attackers, int color)
     {
         var offset = Utils.PieceOffset(color);
 
         for (int i = 0; i < 6; ++i)
         {
-            var board = attackers & position.PieceBitBoards[i + offset];
+            var board = attackers & position.PieceBitboards[i + offset];
 
             if (board.NotEmpty())
             {

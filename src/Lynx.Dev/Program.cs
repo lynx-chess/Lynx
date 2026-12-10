@@ -68,11 +68,11 @@ const string CmkPosition = Constants.CmkTestPositionFEN;
 static void _2_GettingStarted()
 {
     var board = 4UL;
-    board.SetBit(BoardSquare.e4);
+    board.SetBit((int)BoardSquare.e4);
     board.Print();
-    board.PopBit(BoardSquare.e4);
+    board.PopBit((int)BoardSquare.e4);
     board.Print();
-    board.PopBit(BoardSquare.e4);
+    board.PopBit((int)BoardSquare.e4);
     board.Print();
 
     Console.ReadKey();
@@ -136,19 +136,19 @@ static void _7_Rook_Occupancy()
 static void _8_Slider_Pieces_Attacks()
 {
     // Occupancy bitboard
-    BitBoard block = default;
+    Bitboard block = default;
 
-    block.SetBit(BoardSquare.b6);
-    block.SetBit(BoardSquare.g7);
-    block.SetBit(BoardSquare.f2);
-    block.SetBit(BoardSquare.b2);
+    block.SetBit((int)BoardSquare.b6);
+    block.SetBit((int)BoardSquare.g7);
+    block.SetBit((int)BoardSquare.f2);
+    block.SetBit((int)BoardSquare.b2);
 
     var bishopAttacks = AttackGenerator.GenerateBishopAttacksOnTheFly((int)BoardSquare.d4, block);
 
     block.Print();
     bishopAttacks.Print();
 
-    block = BitBoardExtensions.Initialize(BoardSquare.d3, BoardSquare.b4, BoardSquare.d7, BoardSquare.h4);
+    block = BitboardExtensions.Initialize(BoardSquare.d3, BoardSquare.b4, BoardSquare.d7, BoardSquare.h4);
 
     var rookAttacks = AttackGenerator.GenerateRookAttacksOnTheFly((int)BoardSquare.d4, block);
     block.Print();
@@ -157,12 +157,12 @@ static void _8_Slider_Pieces_Attacks()
 
 static void _9_BitCount()
 {
-    BitBoard bitBoard = BitBoardExtensions.Initialize(BoardSquare.d5, BoardSquare.e4);
+    Bitboard bitboard = BitboardExtensions.Initialize(BoardSquare.d5, BoardSquare.e4);
 
-    bitBoard.ResetLS1B();
-    bitBoard.Print();
+    bitboard.ResetLS1B();
+    bitboard.Print();
 
-    var bb = BitBoardExtensions.Initialize(BoardSquare.d5, BoardSquare.e4);
+    var bb = BitboardExtensions.Initialize(BoardSquare.d5, BoardSquare.e4);
 
     Console.WriteLine(bb.GetLS1BIndex());
     Console.WriteLine(bb.GetLS1BIndex());
@@ -207,7 +207,7 @@ static void _11_OccupancyBitCountLookupTables()
     {
         for (var file = 0; file < 8; ++file)
         {
-            int square = BitBoardExtensions.SquareIndex(rank, file);
+            int square = BitboardExtensions.SquareIndex(rank, file);
 
             var bishopOccupancy = AttackGenerator.MaskBishopOccupancy(square);
             Console.Write($"{bishopOccupancy.CountBits()}, ");
@@ -220,7 +220,7 @@ static void _11_OccupancyBitCountLookupTables()
     {
         for (var file = 0; file < 8; ++file)
         {
-            int square = BitBoardExtensions.SquareIndex(rank, file);
+            int square = BitboardExtensions.SquareIndex(rank, file);
 
             var bishopOccupancy = AttackGenerator.MaskRookOccupancy(square);
             Console.Write($"{bishopOccupancy.CountBits()}, ");
@@ -261,10 +261,10 @@ static void _14_GeneratingMagicNumbersByBruteForce()
 
 static void _16_InitializingSliderPiecesAttackTables()
 {
-    var occupancy = new BitBoard();
-    occupancy.SetBit(BoardSquare.e5);
-    occupancy.SetBit(BoardSquare.d5);
-    occupancy.SetBit(BoardSquare.d8);
+    var occupancy = new Bitboard();
+    occupancy.SetBit((int)BoardSquare.e5);
+    occupancy.SetBit((int)BoardSquare.d5);
+    occupancy.SetBit((int)BoardSquare.d8);
     occupancy.Print();
 
     var bishopAttacks = Attacks.BishopAttacks((int)BoardSquare.d4, occupancy);
@@ -274,13 +274,13 @@ static void _16_InitializingSliderPiecesAttackTables()
     rookAttacks.Print();
 }
 
-static void _17_Defining_variables()
+static unsafe void _17_Defining_variables()
 {
     var position = new Position(Constants.EmptyBoardFEN);
 
-    var whitePawnBitBoard = position.PieceBitBoards[(int)Piece.P];
-    whitePawnBitBoard.SetBit(BoardSquare.e2);
-    whitePawnBitBoard.Print();
+    var whitePawnBitboard = position.PieceBitboards[(int)Piece.P];
+    whitePawnBitboard.SetBit((int)BoardSquare.e2);
+    whitePawnBitboard.Print();
 
     Console.WriteLine($"Piece: {Constants.PiecesByChar['K']}");
 
@@ -298,53 +298,53 @@ static void _17_Defining_variables()
     }
 }
 
-static void _18_Printing_Chess_Board()
+static unsafe void _18_Printing_Chess_Board()
 {
     var position = new Position(Constants.InitialPositionFEN);
     position.Print();
 
-    for (int bbIndex = 0; bbIndex < position.PieceBitBoards.Length; ++bbIndex)
+    for (int bbIndex = 0; bbIndex < Position.PieceBitboardsLength; ++bbIndex)
     {
-        position.PieceBitBoards[bbIndex].Print();
+        position.PieceBitboards[bbIndex].Print();
     }
 }
 
-static void _19_Parse_FEN()
+static unsafe void _19_Parse_FEN()
 {
     var position = new Position(CmkPosition);
 
-    position.PieceBitBoards[(int)Piece.Q].Print();
+    position.PieceBitboards[(int)Piece.Q].Print();
 
     position.Print();
-    position.OccupancyBitBoards[(int)Side.White].Print();
-    position.OccupancyBitBoards[(int)Side.Black].Print();
-    position.OccupancyBitBoards[(int)Side.Both].Print();
+    position.OccupancyBitboards[(int)Side.White].Print();
+    position.OccupancyBitboards[(int)Side.Black].Print();
+    position.OccupancyBitboards[(int)Side.Both].Print();
 }
 
-static void _20_QueenAttacks()
+static unsafe void _20_QueenAttacks()
 {
     var position = new Position(Constants.InitialPositionFEN);
-    Attacks.QueenAttacks((int)BoardSquare.e4, position.OccupancyBitBoards[(int)Side.Both]).Print();
+    Attacks.QueenAttacks((int)BoardSquare.e4, position.OccupancyBitboards[(int)Side.Both]).Print();
 }
 
-static void _21_IsSquareAttacked()
+static unsafe void _21_IsSquareAttacked()
 {
     var position = new Position("8/8/8/3p4/8/8/8/8 w - - 0 1");
 
-    position.PieceBitBoards[(int)Piece.p].Print();
+    position.PieceBitboards[(int)Piece.p].Print();
 
-    Attacks.PawnAttacks[(int)Side.White][(int)BoardSquare.e4].Print();
+    Attacks.PawnAttacks((int)Side.White, (int)BoardSquare.e4).Print();
 
     var and =
-        position.PieceBitBoards[(int)Piece.p]
-        & Attacks.PawnAttacks[(int)Side.White][(int)BoardSquare.e4];
+        position.PieceBitboards[(int)Piece.p]
+        & Attacks.PawnAttacks((int)Side.White, (int)BoardSquare.e4);
     and.Print();
 
     Console.WriteLine("=====================================");
 
     position = new Position(Constants.EmptyBoardFEN);
-    position.PieceBitBoards[(int)Piece.n].SetBit(BoardSquare.c6);
-    position.PieceBitBoards[(int)Piece.n].SetBit(BoardSquare.f6);
+    position.PieceBitboards[(int)Piece.n].SetBit((int)BoardSquare.c6);
+    position.PieceBitboards[(int)Piece.n].SetBit((int)BoardSquare.f6);
 
     position.PrintAttackedSquares(Side.Black);
 
@@ -353,24 +353,24 @@ static void _21_IsSquareAttacked()
     Console.WriteLine("=====================================");
 
     position = new Position(Constants.EmptyBoardFEN);
-    position.PieceBitBoards[(int)Piece.q].SetBit(BoardSquare.b7);
-    position.PieceBitBoards[(int)Piece.q].SetBit(BoardSquare.d7);
-    position.PieceBitBoards[(int)Piece.q].SetBit(BoardSquare.f7);
-    position.PieceBitBoards[(int)Piece.q].SetBit(BoardSquare.h7);
-    position.PieceBitBoards[(int)Piece.q].SetBit(BoardSquare.b3);
-    position.PieceBitBoards[(int)Piece.q].SetBit(BoardSquare.d3);
-    position.PieceBitBoards[(int)Piece.q].SetBit(BoardSquare.f3);
-    position.PieceBitBoards[(int)Piece.q].SetBit(BoardSquare.h3);
-    position.PieceBitBoards[(int)Piece.q].SetBit(BoardSquare.d1);
-    position.PieceBitBoards[(int)Piece.q].SetBit(BoardSquare.c4);
-    position.PieceBitBoards[(int)Piece.q].SetBit(BoardSquare.g4);
+    position.PieceBitboards[(int)Piece.q].SetBit((int)BoardSquare.b7);
+    position.PieceBitboards[(int)Piece.q].SetBit((int)BoardSquare.d7);
+    position.PieceBitboards[(int)Piece.q].SetBit((int)BoardSquare.f7);
+    position.PieceBitboards[(int)Piece.q].SetBit((int)BoardSquare.h7);
+    position.PieceBitboards[(int)Piece.q].SetBit((int)BoardSquare.b3);
+    position.PieceBitboards[(int)Piece.q].SetBit((int)BoardSquare.d3);
+    position.PieceBitboards[(int)Piece.q].SetBit((int)BoardSquare.f3);
+    position.PieceBitboards[(int)Piece.q].SetBit((int)BoardSquare.h3);
+    position.PieceBitboards[(int)Piece.q].SetBit((int)BoardSquare.d1);
+    position.PieceBitboards[(int)Piece.q].SetBit((int)BoardSquare.c4);
+    position.PieceBitboards[(int)Piece.q].SetBit((int)BoardSquare.g4);
 
     position.PrintAttackedSquares(Side.Black);
 
     Console.WriteLine("=====================================");
 
     position = new Position(Constants.EmptyBoardFEN);
-    position.PieceBitBoards[(int)Piece.K].SetBit(BoardSquare.e4);
+    position.PieceBitboards[(int)Piece.K].SetBit((int)BoardSquare.e4);
     position.PrintAttackedSquares(Side.White);
 
     Console.WriteLine("=====================================");
@@ -380,12 +380,12 @@ static void _21_IsSquareAttacked()
     position.PrintAttackedSquares(Side.Black);
 }
 
-static void _22_Generate_Moves()
+static unsafe void _22_Generate_Moves()
 {
     var position = new Position("r1P1k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R w KQkq - 0 1 ");
     position.Print();
 
-    //position.OccupancyBitBoards[2] |= 0b11100111UL << 8 * 4;
+    //position.OccupancyBitboards[2] |= 0b11100111UL << 8 * 4;
     var moves = MoveGenerator.GenerateAllMoves(position);
 
     foreach (var move in moves)
@@ -394,8 +394,8 @@ static void _22_Generate_Moves()
     }
 
     position = new Position(KillerPosition);
-    position.PieceBitBoards[0].Print();
-    position.PieceBitBoards[6].Print();
+    position.PieceBitboards[0].Print();
+    position.PieceBitboards[6].Print();
     position.Print();
     moves = MoveGenerator.GenerateAllMoves(position);
 
@@ -413,11 +413,10 @@ static void _23_Castling_Moves()
     int index = 0;
     var moves = new Move[Constants.MaxNumberOfPseudolegalMovesInAPosition];
 
-    Span<BitBoard> attacks = stackalloc BitBoard[12];
-    Span<BitBoard> attacksBySide = stackalloc BitBoard[2];
-    var evaluationContext = new EvaluationContext(attacks, attacksBySide);
+    // TODO calculate them
+    const Bitboard opposideSideAttacks = 0UL;
 
-    MoveGenerator.GenerateCastlingMoves(ref index, moves, position, ref evaluationContext);
+    MoveGenerator.GenerateCastlingMoves(ref index, moves, position, opposideSideAttacks);
 
     foreach (var move in moves[..index])
     {
@@ -502,7 +501,7 @@ static void _29_Move_List()
     PrintMoveList(moves);
 }
 
-static void _32_Make_Move()
+static unsafe void _32_Make_Move()
 {
     // Arrange
     var position = new Position("r3k2r/1r6/8/3B4/8/8/8/R3K2R w KQkq - 0 1");
@@ -533,10 +532,10 @@ static void _32_Make_Move()
             game.CurrentPosition.Print();
 
             Console.WriteLine("White occupancy:");
-            game.CurrentPosition.OccupancyBitBoards[(int)Side.White].Print();
+            game.CurrentPosition.OccupancyBitboards[(int)Side.White].Print();
 
             Console.WriteLine("Black occupancy:");
-            game.CurrentPosition.OccupancyBitBoards[(int)Side.Black].Print();
+            game.CurrentPosition.OccupancyBitboards[(int)Side.Black].Print();
 
             game.CurrentPosition.UnmakeMove(move, gameState);
         }
@@ -681,7 +680,7 @@ static void _53_MVVLVA()
     {
         for (int victim = (int)Piece.p; victim <= (int)Piece.k; ++victim)
         {
-            var score = MostValueableVictimLeastValuableAttacker[attacker][victim];
+            var score = MostValuableVictimLeastValuableAttacker[attacker][victim];
             Console.WriteLine($"Score {(Piece)attacker}x{(Piece)victim}: {score}");
         }
         Console.WriteLine();
@@ -691,7 +690,7 @@ static void _53_MVVLVA()
     {
         for (int victim = (int)Piece.P; victim <= (int)Piece.K; ++victim)
         {
-            var score = MostValueableVictimLeastValuableAttacker[attacker][victim];
+            var score = MostValuableVictimLeastValuableAttacker[attacker][victim];
             Console.WriteLine($"Score {(Piece)attacker}x{(Piece)victim}: {score}");
         }
         Console.WriteLine();
@@ -705,12 +704,13 @@ static void _54_ScoreMove()
 
     var engine = new Engine(Channel.CreateBounded<object>(new BoundedChannelOptions(100) { SingleReader = true, SingleWriter = false }));
     engine.SetGame(new(position.FEN()));
-    Span<BitBoard> attacks = stackalloc BitBoard[12];
-    Span<BitBoard> attacksBySide = stackalloc BitBoard[2];
-    var evaluationContext = new EvaluationContext(attacks, attacksBySide);
+
+    // TODO calculate them
+    const Bitboard opposideSideAttacks = 0UL;
+
     foreach (var move in MoveGenerator.GenerateAllMoves(position, capturesOnly: true))
     {
-        Console.WriteLine($"{move} {engine.ScoreMove(engine.Game.CurrentPosition, move, default, ref evaluationContext)}");
+        Console.WriteLine($"{move} {engine.ScoreMove(engine.Game.CurrentPosition, move, default, opposideSideAttacks, 0)}");
     }
 
     position = new Position(TrickyPosition);
@@ -719,7 +719,7 @@ static void _54_ScoreMove()
     engine.SetGame(new(position.FEN()));
     foreach (var move in MoveGenerator.GenerateAllMoves(position, capturesOnly: true))
     {
-        Console.WriteLine($"{move} {engine.ScoreMove(engine.Game.CurrentPosition, move, default, ref evaluationContext)}");
+        Console.WriteLine($"{move} {engine.ScoreMove(engine.Game.CurrentPosition, move, default, opposideSideAttacks, 0)}");
     }
 }
 
@@ -749,7 +749,7 @@ static long[,] InitializeZobristTable()
     return zobristTable;
 }
 
-static long CalculatePositionHash(long[,] zobristTable, Position position)
+static unsafe long CalculatePositionHash(long[,] zobristTable, Position position)
 {
     long positionHash = 0;
 
@@ -757,7 +757,7 @@ static long CalculatePositionHash(long[,] zobristTable, Position position)
     {
         for (int pieceIndex = 0; pieceIndex < 12; ++pieceIndex)
         {
-            if (position.PieceBitBoards[pieceIndex].GetBit(squareIndex))
+            if (position.PieceBitboards[pieceIndex].GetBit(squareIndex))
             {
                 positionHash ^= zobristTable[squareIndex, pieceIndex];
             }
@@ -819,7 +819,7 @@ $"                                   {pvTable[150], -6} {pvTable[151], -6}" + $"
      */
 }
 
-static void CountBits()
+static unsafe void CountBits()
 {
     var Data = new[] {
         new Position(Constants.InitialPositionFEN),
@@ -843,12 +843,12 @@ static void CountBits()
     {
         int counter = 0;
 
-        foreach (var bitboard in position.PieceBitBoards)
+        foreach (var bitboard in new ReadOnlySpan<Bitboard>(position.PieceBitboards, Position.PieceBitboardsLength))
         {
             counter += CountBits_Naive(bitboard);
         }
 
-        foreach (var bitboard in position.OccupancyBitBoards)
+        foreach (var bitboard in new ReadOnlySpan<Bitboard>(position.OccupancyBitboards, Position.OccupancyBitboardsLength))
         {
             counter += CountBits_Naive(bitboard);
         }
@@ -860,12 +860,12 @@ static void CountBits()
     {
         int counter = 0;
 
-        foreach (var bitboard in position.PieceBitBoards)
+        foreach (var bitboard in new ReadOnlySpan<Bitboard>(position.PieceBitboards, Position.PieceBitboardsLength))
         {
             counter += CountBits_PopCount(bitboard);
         }
 
-        foreach (var bitboard in position.OccupancyBitBoards)
+        foreach (var bitboard in new ReadOnlySpan<Bitboard>(position.OccupancyBitboards, Position.OccupancyBitboardsLength))
         {
             counter += CountBits_PopCount(bitboard);
         }
@@ -898,7 +898,7 @@ static void CountBits()
     }
 }
 
-static void GetLS1BIndex()
+static unsafe void GetLS1BIndex()
 {
     var Data = new[] {
         new Position(Constants.InitialPositionFEN),
@@ -922,12 +922,12 @@ static void GetLS1BIndex()
     {
         int counter = 0;
 
-        foreach (var bitboard in position.PieceBitBoards)
+        foreach (var bitboard in new ReadOnlySpan<Bitboard>(position.PieceBitboards, Position.PieceBitboardsLength))
         {
             counter += Original_GetLS1BIndex_Impl(bitboard);
         }
 
-        foreach (var bitboard in position.OccupancyBitBoards)
+        foreach (var bitboard in new ReadOnlySpan<Bitboard>(position.OccupancyBitboards, Position.OccupancyBitboardsLength))
         {
             counter += Original_GetLS1BIndex_Impl(bitboard);
         }
@@ -939,12 +939,12 @@ static void GetLS1BIndex()
     {
         int counter = 0;
 
-        foreach (var bitboard in position.PieceBitBoards)
+        foreach (var bitboard in new ReadOnlySpan<Bitboard>(position.PieceBitboards, Position.PieceBitboardsLength))
         {
             counter += BitOperations_GetLS1BIndex_Impl(bitboard);
         }
 
-        foreach (var bitboard in position.OccupancyBitBoards)
+        foreach (var bitboard in new ReadOnlySpan<Bitboard>(position.OccupancyBitboards, Position.OccupancyBitboardsLength))
         {
             counter += BitOperations_GetLS1BIndex_Impl(bitboard);
         }
@@ -1052,7 +1052,7 @@ static void TranspositionTableMethod()
     static void TesSize(int size)
     {
         Console.WriteLine("Hash: {0} MB", size);
-        var length = (int)SingleArrayTranspositionTable.CalculateLength(size);
+        var length = (int)TranspositionTable.CalculateLength(size);
 
         var lengthMb = length / 1024 / 1024;
 
@@ -1073,8 +1073,8 @@ static void TranspositionTableMethod()
     TesSize(512);
     TesSize(1024);
 
-    var ttLength = SingleArrayTranspositionTable.CalculateLength(Configuration.EngineSettings.TranspositionTableSize);
-    var transpositionTable = TranspositionTableFactory.Create();
+    var ttLength = TranspositionTable.CalculateLength(Configuration.EngineSettings.TranspositionTableSize);
+    var transpositionTable = new TranspositionTable();
 
     var position = new Position(Constants.InitialPositionFEN);
     position.Print();
@@ -1147,13 +1147,13 @@ static void PieceSquareTables()
     short[] middleGamePawnTableBlack = [.. MiddleGamePawnTable.Select((_, index) => (short)-MiddleGamePawnTable[index ^ 56])];
     short[] endGamePawnTableBlack = [.. EndGamePawnTable.Select((_, index) => (short)-EndGamePawnTable[index ^ 56])];
 
-    PrintBitBoard(MiddleGamePawnTable);
-    PrintBitBoard(middleGamePawnTableBlack);
+    PrintBitboard(MiddleGamePawnTable);
+    PrintBitboard(middleGamePawnTableBlack);
 
-    PrintBitBoard(EndGamePawnTable);
-    PrintBitBoard(endGamePawnTableBlack);
+    PrintBitboard(EndGamePawnTable);
+    PrintBitboard(endGamePawnTableBlack);
 
-    static void PrintBitBoard<T>(T[] bitboard)
+    static void PrintBitboard<T>(T[] bitboard)
     {
         for (var rank = 0; rank < 8; ++rank)
         {
@@ -1164,7 +1164,7 @@ static void PieceSquareTables()
                     Console.Write($"{8 - rank}  ");
                 }
 
-                var squareIndex = BitBoardExtensions.SquareIndex(rank, file);
+                var squareIndex = BitboardExtensions.SquareIndex(rank, file);
 
                 Console.Write($" {bitboard[squareIndex]}\t");
             }
@@ -1180,9 +1180,9 @@ static void NewMasks()
     Masks.WhiteSidePassedPawnMasks[(int)BoardSquare.c4].Print();
     Masks.BlackSidePassedPawnMasks[(int)BoardSquare.c5].Print();
 
-    PrintBitBoardArray(Masks.WhitePassedPawnMasks);
-    PrintBitBoardArray(Masks.WhiteSidePassedPawnMasks);
-    PrintBitBoardArray(Masks.BlackSidePassedPawnMasks);
+    PrintBitboardArray(Masks.WhitePassedPawnMasks);
+    PrintBitboardArray(Masks.WhiteSidePassedPawnMasks);
+    PrintBitboardArray(Masks.BlackSidePassedPawnMasks);
 
     Masks.WhiteKnightOutpostMask.Print();
     Masks.BlackKnightOutpostMask.Print();
@@ -1197,7 +1197,7 @@ static void NewMasks()
     Console.WriteLine((((9 * (int)BoardSquare.a1) + 8) & 8) != 0);
 }
 
-static void PrintBitBoardArray(ulong[] bb)
+static void PrintBitboardArray(ulong[] bb)
 {
     for (int i = 0; i < 64; ++i)
     {
@@ -1214,12 +1214,12 @@ static void PrintBitBoardArray(ulong[] bb)
 
 static void DarkLightSquares()
 {
-    Constants.DarkSquaresBitBoard.Print();
-    Constants.LightSquaresBitBoard.Print();
+    Constants.DarkSquaresBitboard.Print();
+    Constants.LightSquaresBitboard.Print();
 
     for (int i = 0; i < 64; ++i)
     {
-        Debug.Assert(Constants.DarkSquaresBitBoard.GetBit(i) ^ Constants.LightSquaresBitBoard.GetBit(i));
+        Debug.Assert(Constants.DarkSquaresBitboard.GetBit(i) ^ Constants.LightSquaresBitboard.GetBit(i));
     }
 }
 
@@ -1237,14 +1237,14 @@ static void ManhattanDistance()
 {
     for (int sq1 = 0; sq1 < 64; ++sq1)
     {
-        var sq1Rank = Constants.Rank[sq1];
-        var sq1File = Constants.File[sq1];
+        var sq1Rank = Constants.Rank(sq1);
+        var sq1File = Constants.File(sq1);
 
         Console.Write("[");
         for (int sq2 = 0; sq2 < 64; ++sq2)
         {
-            var sq2Rank = Constants.Rank[sq2];
-            var sq2File = Constants.File[sq2];
+            var sq2Rank = Constants.Rank(sq2);
+            var sq2File = Constants.File(sq2);
 
             var distance = Math.Abs(sq1Rank - sq2Rank) + Math.Abs(sq1File - sq2File);
 

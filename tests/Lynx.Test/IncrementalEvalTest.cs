@@ -23,16 +23,14 @@ public class IncrementalEvalTest
             Span<Move> moveSpan = stackalloc Move[2];
             var index = 0;
 
-            Span<BitBoard> attacks = stackalloc BitBoard[12];
-            Span<BitBoard> attacksBySide = stackalloc BitBoard[2];
-            var evaluationContext = new EvaluationContext(attacks, attacksBySide);
+            const Bitboard oppositeSideAttacks = 0UL;
 
-            MoveGenerator.GenerateCastlingMoves(ref index, moveSpan, position, ref evaluationContext);
+            MoveGenerator.GenerateCastlingMoves(ref index, moveSpan, position, oppositeSideAttacks);
 
             foreach (var move in moveSpan[..index])
             {
                 Assert.IsTrue(move.IsCastle());
-                Assert.AreEqual((int)Piece.K + Utils.PieceOffset(position.Side), move.Piece());
+                Assert.AreEqual((int)Piece.K + Utils.PieceOffset((int)position.Side), move.Piece());
             }
         }
     }

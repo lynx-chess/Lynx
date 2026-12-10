@@ -39,7 +39,7 @@ public static class EvaluationPSQTs
             MiddleGameBishopTable,
             MiddleGameRookTable,
             MiddleGameQueenTable,
-            MiddleGameKingTable
+            MiddleGameKingTable,
         ];
 
         short[][] egPositionalTables =
@@ -49,7 +49,7 @@ public static class EvaluationPSQTs
             EndGameBishopTable,
             EndGameRookTable,
             EndGameQueenTable,
-            EndGameKingTable
+            EndGameKingTable,
         ];
 
         for (int piece = (int)Piece.P; piece <= (int)Piece.K; ++piece)

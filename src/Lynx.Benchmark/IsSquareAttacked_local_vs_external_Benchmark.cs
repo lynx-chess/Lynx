@@ -31,7 +31,7 @@ using Lynx.Model;
 
 namespace Lynx.Benchmark;
 
-public class IsSquareAttacked_local_vs_external_Benchmark : BaseBenchmark
+public unsafe class IsSquareAttacked_local_vs_external_Benchmark : BaseBenchmark
 {
     private readonly Position[] _positions =
         [
@@ -49,7 +49,7 @@ public class IsSquareAttacked_local_vs_external_Benchmark : BaseBenchmark
         {
             for (int squareIndex = 0; squareIndex < 64; ++squareIndex)
             {
-                if (LocalMethodsImpl.IsSquaredAttacked_LocalMethods(squareIndex, position.Side, position.PieceBitBoards, position.OccupancyBitBoards))
+                if (LocalMethodsImpl.IsSquaredAttacked_LocalMethods(squareIndex, position.Side, position.PieceBitboardsSpan(), position.OccupancyBitboardsSpan()))
                 {
                     b = true;
                 }
@@ -67,7 +67,7 @@ public class IsSquareAttacked_local_vs_external_Benchmark : BaseBenchmark
         {
             for (int squareIndex = 0; squareIndex < 64; ++squareIndex)
             {
-                if (ExternalMethodsImpl.IsSquaredAttacked_ExternalMethods(squareIndex, position.Side, position.PieceBitBoards, position.OccupancyBitBoards))
+                if (ExternalMethodsImpl.IsSquaredAttacked_ExternalMethods(squareIndex, position.Side, position.PieceBitboardsSpan(), position.OccupancyBitboardsSpan()))
                 {
                     b = true;
                 }
@@ -79,9 +79,9 @@ public class IsSquareAttacked_local_vs_external_Benchmark : BaseBenchmark
 
     private static class ExternalMethodsImpl
     {
-        public static bool IsSquaredAttacked_ExternalMethods(int squareIndex, Side sideToMove, BitBoard[] piecePosition, BitBoard[] occupancy)
+        public static bool IsSquaredAttacked_ExternalMethods(int squareIndex, Side sideToMove, ReadOnlySpan<Bitboard> piecePosition, ReadOnlySpan<Bitboard> occupancy)
         {
-            var offset = Utils.PieceOffset(sideToMove);
+            var offset = Utils.PieceOffset((int)sideToMove);
 
             // I tried to order them from most to least likely
             return
@@ -93,36 +93,36 @@ public class IsSquareAttacked_local_vs_external_Benchmark : BaseBenchmark
                 || IsSquareAttackedByKing(squareIndex, offset, piecePosition);
         }
 
-        private static bool IsSquareAttackedByPawns(int squareIndex, Side sideToMove, int offset, BitBoard[] pieces)
+        private static bool IsSquareAttackedByPawns(int squareIndex, Side sideToMove, int offset, ReadOnlySpan<Bitboard> pieces)
         {
             var oppositeColorIndex = ((int)sideToMove + 1) % 2;
 
-            return (Attacks.PawnAttacks[oppositeColorIndex][squareIndex] & pieces[offset]) != default;
+            return (Attacks.PawnAttacks(oppositeColorIndex, squareIndex) & pieces[offset]) != default;
         }
 
-        private static bool IsSquareAttackedByKnights(int squareIndex, int offset, BitBoard[] piecePosition)
+        private static bool IsSquareAttackedByKnights(int squareIndex, int offset, ReadOnlySpan<Bitboard> piecePosition)
         {
             return (Attacks.KnightAttacks[squareIndex] & piecePosition[(int)Piece.N + offset]) != default;
         }
 
-        private static bool IsSquareAttackedByKing(int squareIndex, int offset, BitBoard[] piecePosition)
+        private static bool IsSquareAttackedByKing(int squareIndex, int offset, ReadOnlySpan<Bitboard> piecePosition)
         {
             return (Attacks.KingAttacks[squareIndex] & piecePosition[(int)Piece.K + offset]) != default;
         }
 
-        private static bool IsSquareAttackedByBishops(int squareIndex, int offset, BitBoard[] piecePosition, BitBoard[] occupancy, out BitBoard bishopAttacks)
+        private static bool IsSquareAttackedByBishops(int squareIndex, int offset, ReadOnlySpan<Bitboard> piecePosition, ReadOnlySpan<Bitboard> occupancy, out Bitboard bishopAttacks)
         {
             bishopAttacks = Attacks.BishopAttacks(squareIndex, occupancy[(int)Side.Both]);
             return (bishopAttacks & piecePosition[(int)Piece.B + offset]) != default;
         }
 
-        private static bool IsSquareAttackedByRooks(int squareIndex, int offset, BitBoard[] piecePosition, BitBoard[] occupancy, out BitBoard rookAttacks)
+        private static bool IsSquareAttackedByRooks(int squareIndex, int offset, ReadOnlySpan<Bitboard> piecePosition, ReadOnlySpan<Bitboard> occupancy, out Bitboard rookAttacks)
         {
             rookAttacks = Attacks.RookAttacks(squareIndex, occupancy[(int)Side.Both]);
             return (rookAttacks & piecePosition[(int)Piece.R + offset]) != default;
         }
 
-        private static bool IsSquareAttackedByQueens(int offset, BitBoard bishopAttacks, BitBoard rookAttacks, BitBoard[] piecePosition)
+        private static bool IsSquareAttackedByQueens(int offset, Bitboard bishopAttacks, Bitboard rookAttacks, ReadOnlySpan<Bitboard> piecePosition)
         {
             var queenAttacks = Attacks.QueenAttacks(rookAttacks, bishopAttacks);
             return (queenAttacks & piecePosition[(int)Piece.Q + offset]) != default;
@@ -131,9 +131,9 @@ public class IsSquareAttacked_local_vs_external_Benchmark : BaseBenchmark
 
     private static class LocalMethodsImpl
     {
-        public static bool IsSquaredAttacked_LocalMethods(int squareIndex, Side sideToMove, BitBoard[] piecePosition, BitBoard[] occupancy)
+        public static bool IsSquaredAttacked_LocalMethods(int squareIndex, Side sideToMove, ReadOnlySpan<Bitboard> piecePosition, ReadOnlySpan<Bitboard> occupancy)
         {
-            var offset = Utils.PieceOffset(sideToMove);
+            var offset = Utils.PieceOffset((int)sideToMove);
 
             return
                 IsSquareAttackedByPawns(squareIndex, sideToMove, offset, piecePosition)
@@ -143,36 +143,36 @@ public class IsSquareAttacked_local_vs_external_Benchmark : BaseBenchmark
                 || IsSquareAttackedByQueens(offset, bishopAttacks, rookAttacks, piecePosition)
                 || IsSquareAttackedByKing(squareIndex, offset, piecePosition);
 
-            static bool IsSquareAttackedByPawns(int squareIndex, Side sideToMove, int offset, BitBoard[] pieces)
+            static bool IsSquareAttackedByPawns(int squareIndex, Side sideToMove, int offset, ReadOnlySpan<Bitboard> pieces)
             {
                 var oppositeColorIndex = ((int)sideToMove + 1) % 2;
 
-                return (Attacks.PawnAttacks[oppositeColorIndex][squareIndex] & pieces[offset]) != default;
+                return (Attacks.PawnAttacks(oppositeColorIndex, squareIndex) & pieces[offset]) != default;
             }
 
-            static bool IsSquareAttackedByKnights(int squareIndex, int offset, BitBoard[] piecePosition)
+            static bool IsSquareAttackedByKnights(int squareIndex, int offset, ReadOnlySpan<Bitboard> piecePosition)
             {
                 return (Attacks.KnightAttacks[squareIndex] & piecePosition[(int)Piece.N + offset]) != default;
             }
 
-            static bool IsSquareAttackedByKing(int squareIndex, int offset, BitBoard[] piecePosition)
+            static bool IsSquareAttackedByKing(int squareIndex, int offset, ReadOnlySpan<Bitboard> piecePosition)
             {
                 return (Attacks.KingAttacks[squareIndex] & piecePosition[(int)Piece.K + offset]) != default;
             }
 
-            static bool IsSquareAttackedByBishops(int squareIndex, int offset, BitBoard[] piecePosition, BitBoard[] occupancy, out BitBoard bishopAttacks)
+            static bool IsSquareAttackedByBishops(int squareIndex, int offset, ReadOnlySpan<Bitboard> piecePosition, ReadOnlySpan<Bitboard> occupancy, out Bitboard bishopAttacks)
             {
                 bishopAttacks = Attacks.BishopAttacks(squareIndex, occupancy[(int)Side.Both]);
                 return (bishopAttacks & piecePosition[(int)Piece.B + offset]) != default;
             }
 
-            static bool IsSquareAttackedByRooks(int squareIndex, int offset, BitBoard[] piecePosition, BitBoard[] occupancy, out BitBoard rookAttacks)
+            static bool IsSquareAttackedByRooks(int squareIndex, int offset, ReadOnlySpan<Bitboard> piecePosition, ReadOnlySpan<Bitboard> occupancy, out Bitboard rookAttacks)
             {
                 rookAttacks = Attacks.RookAttacks(squareIndex, occupancy[(int)Side.Both]);
                 return (rookAttacks & piecePosition[(int)Piece.R + offset]) != default;
             }
 
-            static bool IsSquareAttackedByQueens(int offset, BitBoard bishopAttacks, BitBoard rookAttacks, BitBoard[] piecePosition)
+            static bool IsSquareAttackedByQueens(int offset, Bitboard bishopAttacks, Bitboard rookAttacks, ReadOnlySpan<Bitboard> piecePosition)
             {
                 var queenAttacks = Attacks.QueenAttacks(rookAttacks, bishopAttacks);
                 return (queenAttacks & piecePosition[(int)Piece.Q + offset]) != default;

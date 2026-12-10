@@ -3,7 +3,7 @@ using NUnit.Framework;
 
 namespace Lynx.Test;
 
-public class MasksTest
+public unsafe class MasksTest
 {
     [Explicit]
     [Category(Categories.LongRunning)]  // Can't run on debug due to position validation
@@ -15,10 +15,10 @@ public class MasksTest
     {
         var position = new Position(fen);
 
-        var expectedBitBoard = position.PieceBitBoards[(int)Piece.P] | position.PieceBitBoards[(int)Piece.p];
-        var actualBitBoard = Masks.RankMasks[(int)square];
+        var expectedBitboard = position.PieceBitboards[(int)Piece.P] | position.PieceBitboards[(int)Piece.p];
+        var actualBitboard = Masks.RankMasks[(int)square];
 
-        Assert.AreEqual(expectedBitBoard, actualBitBoard);
+        Assert.AreEqual(expectedBitboard, actualBitboard);
     }
 
     [Explicit]
@@ -33,10 +33,10 @@ public class MasksTest
     {
         var position = new Position(fen);
 
-        var expectedBitBoard = position.PieceBitBoards[(int)Piece.P] | position.PieceBitBoards[(int)Piece.p];
-        var actualBitBoard = Masks.IsolatedPawnMasks[(int)square];
+        var expectedBitboard = position.PieceBitboards[(int)Piece.P] | position.PieceBitboards[(int)Piece.p];
+        var actualBitboard = Masks.IsolatedPawnMasks[(int)square];
 
-        Assert.AreEqual(expectedBitBoard, actualBitBoard);
+        Assert.AreEqual(expectedBitboard, actualBitboard);
     }
 
     [Explicit]
@@ -53,10 +53,10 @@ public class MasksTest
     {
         var position = new Position(fen);
 
-        var expectedBitBoard = position.PieceBitBoards[(int)Piece.P] | position.PieceBitBoards[(int)Piece.p];
-        var actualBitBoard = Masks.WhitePassedPawnMasks[(int)square];
+        var expectedBitboard = position.PieceBitboards[(int)Piece.P] | position.PieceBitboards[(int)Piece.p];
+        var actualBitboard = Masks.WhitePassedPawnMasks[(int)square];
 
-        Assert.AreEqual(expectedBitBoard, actualBitBoard);
+        Assert.AreEqual(expectedBitboard, actualBitboard);
     }
 
     [Explicit]
@@ -73,10 +73,10 @@ public class MasksTest
     {
         var position = new Position(fen);
 
-        var expectedBitBoard = position.PieceBitBoards[(int)Piece.P] | position.PieceBitBoards[(int)Piece.p];
-        var actualBitBoard = Masks.BlackPassedPawnMasks[(int)square];
+        var expectedBitboard = position.PieceBitboards[(int)Piece.P] | position.PieceBitboards[(int)Piece.p];
+        var actualBitboard = Masks.BlackPassedPawnMasks[(int)square];
 
-        Assert.AreEqual(expectedBitBoard, actualBitBoard);
+        Assert.AreEqual(expectedBitboard, actualBitboard);
     }
 
     [Explicit]
@@ -93,10 +93,10 @@ public class MasksTest
     {
         var position = new Position(fen);
 
-        var expectedBitBoard = position.PieceBitBoards[(int)Piece.P] | position.PieceBitBoards[(int)Piece.p];
-        var actualBitBoard = Masks.WhiteSidePassedPawnMasks[(int)square];
+        var expectedBitboard = position.PieceBitboards[(int)Piece.P] | position.PieceBitboards[(int)Piece.p];
+        var actualBitboard = Masks.WhiteSidePassedPawnMasks[(int)square];
 
-        Assert.AreEqual(expectedBitBoard, actualBitBoard);
+        Assert.AreEqual(expectedBitboard, actualBitboard);
     }
 
     [Explicit]
@@ -113,10 +113,10 @@ public class MasksTest
     {
         var position = new Position(fen);
 
-        var expectedBitBoard = position.PieceBitBoards[(int)Piece.P] | position.PieceBitBoards[(int)Piece.p];
-        var actualBitBoard = Masks.BlackSidePassedPawnMasks[(int)square];
+        var expectedBitboard = position.PieceBitboards[(int)Piece.P] | position.PieceBitboards[(int)Piece.p];
+        var actualBitboard = Masks.BlackSidePassedPawnMasks[(int)square];
 
-        Assert.AreEqual(expectedBitBoard, actualBitBoard);
+        Assert.AreEqual(expectedBitboard, actualBitboard);
     }
 
     [TestCase(BoardSquare.a1)]
@@ -135,8 +135,8 @@ public class MasksTest
     [TestCase(BoardSquare.h8)]
     public void DarkSquareMask(BoardSquare square)
     {
-        Assert.True(Masks.DarkSquaresMask.GetBit(square));
-        Assert.False(Masks.LightSquaresMask.GetBit(square));
+        Assert.True(Masks.DarkSquaresMask.GetBit((int)square));
+        Assert.False(Masks.LightSquaresMask.GetBit((int)square));
     }
 
     [TestCase(BoardSquare.a2)]
@@ -156,8 +156,8 @@ public class MasksTest
     [TestCase(BoardSquare.h7)]
     public void LightSquareMask(BoardSquare square)
     {
-        Assert.True(Masks.LightSquaresMask.GetBit(square));
-        Assert.False(Masks.DarkSquaresMask.GetBit(square));
+        Assert.True(Masks.LightSquaresMask.GetBit((int)square));
+        Assert.False(Masks.DarkSquaresMask.GetBit((int)square));
     }
 
     [Test]

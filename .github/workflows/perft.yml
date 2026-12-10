@@ -5,36 +5,37 @@ on:
     inputs:
       fen:
         description: 'fen'
+        type: string
         required: true
         default: 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1'
       depth:
         description: 'depth'
+        type: string
         required: true
       divide:
         description: 'Run also divide'
+        type: boolean
         required: false
         default: false
-        type: boolean
+
+env:
+    DOTNET_VERSION: 11.0.x
+    DOTNET_CLI_TELEMETRY_OPTOUT: 1
 
 jobs:
-
   perft:
     runs-on: ubuntu-latest
 
-    env:
-      DOTNET_VERSION: 9.0.x
-      DOTNET_CLI_TELEMETRY_OPTOUT: 1
-
     steps:
-    - uses: actions/checkout@v6
+    - uses: actions/checkout@v7
 
     - name: Setup .NET
-      uses: actions/setup-dotnet@v5
+      uses: actions/setup-dotnet@v6
       with:
         dotnet-version: ${{ env.DOTNET_VERSION }}
 
     - name: Nuget cache
-      uses: actions/cache@v4
+      uses: actions/cache@v6
       with:
         path:
           ~/.nuget/packages
@@ -54,20 +55,16 @@ jobs:
     runs-on: ubuntu-latest
     if: github.event.inputs.divide
 
-    env:
-      DOTNET_VERSION: 9.0.x
-      DOTNET_CLI_TELEMETRY_OPTOUT: 1
-
     steps:
-    - uses: actions/checkout@v6
+    - uses: actions/checkout@v7
 
     - name: Setup .NET
-      uses: actions/setup-dotnet@v5
+      uses: actions/setup-dotnet@v6
       with:
         dotnet-version: ${{ env.DOTNET_VERSION }}
 
     - name: Nuget cache
-      uses: actions/cache@v4
+      uses: actions/cache@v6
       with:
         path:
           ~/.nuget/packages

@@ -1,4 +1,6 @@
-﻿using System.Runtime.CompilerServices;
+﻿using Singulink.CodeAnalysis;
+using System.Diagnostics;
+using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 
 namespace Lynx.Model;
@@ -19,12 +21,14 @@ public enum NodeType : byte
     /// <summary>
     /// LowerBound
     /// </summary>
-    Beta
+    Beta,
 }
 
 /// <summary>
 /// 10 bytes
 /// </summary>
+[NonCopyable]
+[StructLayout(LayoutKind.Sequential)]
 public struct TranspositionTableElement
 {
     private ushort _key;        // 2 bytes
@@ -42,10 +46,21 @@ public struct TranspositionTableElement
     /// Binary move bits    Hexadecimal
     /// 0000 0001              0x1           Was PV (0-1)
     /// 0000 0110              0x6           NodeType (0-3)
+    /// 1111 1000              0xF8          Age (0-31)
     /// </summary>
-    private byte _type_WasPv;
+    private byte _age_type_WasPv;   // 1 byte
+
+    private const int WasPvMask = 0x1;
 
     private const int NodeTypeOffset = 1;
+    private const int NodeTypeMask = 0x6;
+
+    private const int AgeBits = 5;
+    private const int AgeOffset = 8 - AgeBits;
+
+    public const int MaxAge = 1 << AgeBits;
+
+    public const int AgeMask = MaxAge - 1;
 
     /// <summary>
     /// 16 MSB of Position's Zobrist key
@@ -101,13 +116,22 @@ public struct TranspositionTableElement
     public readonly NodeType Type
     {
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        get => (NodeType)((_type_WasPv & 0xE) >> NodeTypeOffset);
+        get => (NodeType)((_age_type_WasPv & NodeTypeMask) >> NodeTypeOffset);
     }
 
     public readonly bool WasPv
     {
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        get => (_type_WasPv & 0x1) == 1;
+        get => (_age_type_WasPv & WasPvMask) == 1;
+    }
+
+    /// <summary>
+    /// [0, <see cref="MaxAge"/> - 1]
+    /// </summary>
+    public readonly int Age
+    {
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        get => _age_type_WasPv >> AgeOffset;
     }
 
     /// <summary>
@@ -120,13 +144,23 @@ public struct TranspositionTableElement
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public void Update(ushort key, int score, int staticEval, int depth, NodeType nodeType, int wasPv, Move? move)
+    public void Update(ushort key, int score, int staticEval, int depth, NodeType nodeType, int wasPv, Move? move, int age)
     {
-        _key = key;
+        Debug.Assert((uint)age < MaxAge);
+
         _score = (short)score;
         _staticEval = (short)staticEval;
         _depth = MemoryMarshal.AsBytes(MemoryMarshal.CreateSpan(ref depth, 1))[0];
-        _type_WasPv = (byte)(wasPv | ((int)nodeType << NodeTypeOffset));
-        _move = move != null ? (ShortMove)move : Move;    // Suggested by cj5716 instead of 0. https://github.com/lynx-chess/Lynx/pull/462
+        _age_type_WasPv = (byte)(wasPv | ((int)nodeType << NodeTypeOffset) | (age << AgeOffset));
+
+#pragma warning disable S3358 // Ternary operators should not be nested
+        _move = move != null
+            ? (ShortMove)move
+            : (_key == key
+                ? _move     // Leaving the move originally suggested by cj5716, tweaked later to only do it if keys match
+                : default);
+#pragma warning restore S3358 // Ternary operators should not be nested
+
+        _key = key;
     }
 }

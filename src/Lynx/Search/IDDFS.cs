@@ -9,61 +9,81 @@ namespace Lynx;
 public sealed partial class Engine
 {
     private readonly Stopwatch _stopWatch = new();
-    private readonly Move[] _pVTable = GC.AllocateArray<Move>(Configuration.EngineSettings.MaxDepth * (Configuration.EngineSettings.MaxDepth + 1 + Constants.ArrayDepthMargin) / 2, pinned: true);
 
+    private readonly PinnedArray<Move> _pVTable = new(Configuration.EngineSettings.MaxDepth * (Configuration.EngineSettings.MaxDepth + 1 + Constants.ArrayDepthMargin) / 2);
     /// <summary>
     /// 2 x (<see cref="Configuration.EngineSettings.MaxDepth"/> + <see cref="Constants.ArrayDepthMargin"/>)
     /// </summary>
-    private readonly int[] _killerMoves = GC.AllocateArray<int>(2 * (Configuration.EngineSettings.MaxDepth + Constants.ArrayDepthMargin), pinned: true);
-
+    internal readonly PinnedArray<int> _killerMoves = new(2 * (Configuration.EngineSettings.MaxDepth + Constants.ArrayDepthMargin));
     /// <summary>
     /// 12 x 64
     /// </summary>
-    private readonly int[] _counterMoves = GC.AllocateArray<int>(12 * 64, pinned: true);
+    internal readonly PinnedArray<int> _counterMoves = new(12 * 64);
+
+    private const int PieceToQuietHistoryLength = 12 * 64 * 2 * 2;
+
+    private const int ButterflyHistoryLength = 64 * 64 * 2 * 2;
 
     /// <summary>
     /// 12 x 64 x 2 x 2
     /// piece x target square x source is attacked x target is attacked
     /// </summary>
-    private readonly int[] _quietHistory = GC.AllocateArray<int>(12 * 64 * 2 * 2, pinned: true);
+    private readonly PinnedArray<short> _pieceToQuietHistory = new(PieceToQuietHistoryLength);
+
+    /// <summary>
+    /// 64 x 64 x 2 x 2
+    /// source square x target square x source is attacked x target is attacked
+    /// </summary>
+    private readonly PinnedArray<short> _butterflyQuietHistory = new(ButterflyHistoryLength);
 
     /// <summary>
     /// 12 x 64 x 12,
     /// piece x target square x captured piece
     /// </summary>
-    private readonly int[] _captureHistory = GC.AllocateArray<int>(12 * 64 * 12, pinned: true);
+    private readonly PinnedArray<short> _captureHistory = new(12 * 64 * 12);
 
     /// <summary>
-    /// 12 x 64 x 12 x 64 x <see cref="EvaluationConstants.ContinuationHistoryPlyCount"/>
-    /// piece x target square x last piece x last target square x plies back
-    /// ply 0 -> Continuation move history
-    /// ply 1 -> Follow-up move history
+    /// 12 x 64 x 12 x 64
+    /// previous piece x previous target square x piece x target square
+    /// ply - 1 -> Counter-move history
+    /// ply - 2 -> Follow-up move history
     /// </summary>
-    private readonly int[] _continuationHistory = GC.AllocateArray<int>(12 * 64 * 12 * 64 * EvaluationConstants.ContinuationHistoryPlyCount, pinned: true);
+    private readonly PinnedArray<short> _continuationHistory = new(12 * 64 * 12 * 64);
 
     /// <summary>
     /// <see cref="Constants.PawnCorrHistoryHashSize"/> x 2
     /// Pawn hash x side to move
     /// </summary>
-    private readonly int[] _pawnCorrHistory = GC.AllocateArray<int>(Constants.PawnCorrHistoryHashSize * 2, pinned: true);
+    private readonly PinnedArray<short> _pawnCorrHistory = new(Constants.PawnCorrHistoryHashSize * 2);
 
     /// <summary>
     /// <see cref="Constants.NonPawnCorrHistoryHashMask"/> x 2 x 2
     /// Non-pawn side hash x side to move x piece hash side
     /// </summary>
-    private readonly int[] _nonPawnCorrHistory = GC.AllocateArray<int>(Constants.NonPawnCorrHistoryHashSize * 2 * 2, pinned: true);
+    private readonly PinnedArray<short> _nonPawnCorrHistory = new(Constants.NonPawnCorrHistoryHashSize * 2 * 2);
 
     /// <summary>
     /// <see cref="Constants.MinorCorrHistoryHashSize"/> x 2
     /// Minor hash x side to move
     /// </summary>
-    private readonly int[] _minorCorrHistory = GC.AllocateArray<int>(Constants.MinorCorrHistoryHashSize * 2, pinned: true);
+    private readonly PinnedArray<short> _minorCorrHistory = new(Constants.MinorCorrHistoryHashSize * 2);
 
     /// <summary>
     /// <see cref="Constants.MajorCorrHistoryHashSize"/> x 2
     /// Major hash x side to move
     /// </summary>
-    private readonly int[] _majorCorrHistory = GC.AllocateArray<int>(Constants.MajorCorrHistoryHashSize * 2, pinned: true);
+    private readonly PinnedArray<short> _majorCorrHistory = new(Constants.MajorCorrHistoryHashSize * 2);
+
+    /// <summary>
+    /// <see cref="Constants.MaterialCorrHistoryHashSize"/> x 2
+    /// Material hash x side to move
+    /// </summary>
+    private readonly PinnedArray<short> _materialCorrHistory = new(Constants.MaterialCorrHistoryHashSize * 2);
+
+    /// <summary>
+    /// <see cref="Constants.ContinuationCorrHistoryHashSize"/>
+    /// </summary>
+    private readonly PinnedArray<short> _continuationCorrHistory = new(Constants.ContinuationCorrHistoryHashSize);
 
     /// <summary>
     /// 12 x 64
@@ -71,7 +91,7 @@ public sealed partial class Engine
     /// </summary>
     private readonly ulong[][] _moveNodeCount;
 
-    private readonly int[] _maxDepthReached = GC.AllocateArray<int>(Configuration.EngineSettings.MaxDepth + Constants.ArrayDepthMargin, pinned: true);
+    private readonly PinnedArray<int> _maxDepthReached = new(Configuration.EngineSettings.MaxDepth + Constants.ArrayDepthMargin);
 
     private ulong _nodes;
 
@@ -84,27 +104,55 @@ public sealed partial class Engine
     private int _bestMoveStability;
     private int _scoreDelta;
 
+    #region MultiPV
+
+    /// <summary>
+    /// Number of PV lines searched per depth. This is equivalent to <see cref="Configuration.EngineSettings.MultiPV"/>, limited by the number of legal moves
+    /// </summary>
+    private int _multiPV = 1;
+
+    /// <summary>
+    /// Index (0-based) of the PV line being searched.
+    /// It divides <see cref="_rootMoves"/> in finished/searched PV lines and unfinished ones
+    /// </summary>
+    private int _pvIndex;
+
+    /// <summary>
+    /// First <see cref="_pvIndex"/> moves are the already searched PV lines of the current depth, sorted by score
+    /// </summary>
+    private readonly RootMove[] _rootMoves = new RootMove[Constants.MaxNumberOfLegalMovesInAPosition];
+
+    /// <summary>
+    /// Number of legal moves at root, aka used length of <see cref="_rootMoves"/> buffer
+    /// </summary>
+    private int _rootMovesCount;
+
+    #endregion
+
+    private Move[] _searchMoves = [];
+
     /// <summary>
     /// Iterative Deepening Depth-First Search (IDDFS) using alpha-beta pruning.
     /// Requires <see cref="_searchConstraints"/> to be populated before invoking it
     /// </summary>
     /// <returns>Not null <see cref="SearchResult"/>, although made nullable in order to match online tb probing signature</returns>
     [SkipLocalsInit]
-    private SearchResult IDDFS(bool isPondering, CancellationToken cancellationToken)
+    private unsafe SearchResult IDDFS(bool isPondering, CancellationToken cancellationToken)
     {
         // Cleanup
         _nodes = 0;
+        _searchMoves = _searchConstraints.SearchMoves;
 
-        Array.Clear(_pVTable);
-        Array.Clear(_maxDepthReached);
+        _pVTable.Clear();
+        _maxDepthReached.Clear();
         for (int i = 0; i < 12; ++i)
         {
             Array.Clear(_moveNodeCount[i]);
         }
 
+        AgeQuietHistory();
+
         int bestScore = 0;
-        int alpha = EvaluationConstants.MinEval;
-        int beta = EvaluationConstants.MaxEval;
         SearchResult? lastSearchResult = null;
         int depth = 1;
         Move firstLegalMove = default;
@@ -121,136 +169,86 @@ public sealed partial class Engine
 
         try
         {
-            if (!isPondering && OnlyOneLegalMove(ref firstLegalMove, out var onlyOneLegalMoveSearchResult))
+            if (!isPondering && _searchConstraints.MaxDepth == SearchConstraints.DefaultMaxDepth && _searchConstraints.MaxNodes == SearchConstraints.DefaultMaxNodes
+                && OnlyOneLegalMove(ref firstLegalMove, out var onlyOneLegalMoveSearchResult))
             {
-                _engineWriter.TryWrite(onlyOneLegalMoveSearchResult);
+                if (!Configuration.EngineSettings.UCI_Minimal)
+                {
+                    _engineWriter.TryWrite(onlyOneLegalMoveSearchResult);
+                }
 
                 return onlyOneLegalMoveSearchResult;
             }
 
-            Array.Clear(_killerMoves);
-            // Not clearing _quietHistory on purpose
-            // Not clearing _captureHistory on purpose
+            _killerMoves.Clear();
+            // Not clearing quiet and capture histories here on purpose
 
             int mate = 0;
+
+            _multiPV = 1;
+            _pvIndex = 0;
+
+            if (Configuration.EngineSettings.MultiPV > 1)
+            {
+                InitializeRootMoves();
+            }
 
             do
             {
                 cancellationToken.ThrowIfCancellationRequested();
 
-                if (depth < Configuration.EngineSettings.AspirationWindow_MinDepth
-                    || lastSearchResult?.Score is null)
+                Debug.Assert(
+                    lastSearchResult is null
+                    || (lastSearchResult.Mate == 0
+                        ? lastSearchResult.Score < EvaluationConstants.PositiveCheckmateDetectionLimit && lastSearchResult.Score > EvaluationConstants.NegativeCheckmateDetectionLimit
+                        : Math.Abs(lastSearchResult.Score) < EvaluationConstants.CheckMateBaseEvaluation && (lastSearchResult.Score > EvaluationConstants.PositiveCheckmateDetectionLimit || lastSearchResult.Score < EvaluationConstants.NegativeCheckmateDetectionLimit)));
+
+                SearchResult[] extraLines = [];
+
+                if (_multiPV == 1)
                 {
-                    bestScore = NegaMax(depth: depth, ply: 0, alpha, beta, cutnode: false, cancellationToken);
+                    bestScore = SearchRoot(depth, lastSearchResult?.Score, logLevel, cancellationToken);
+
+                    //PrintPvTable(depth: depth);
+                    ValidatePVTable();
                 }
                 else
                 {
-                    // 🔍 Aspiration windows - search using a window around an expected score (the previous search one)
-                    // If the resulting score doesn't fall inside of the window, it is widened it until it does
-                    var window = Configuration.EngineSettings.AspirationWindow_Base;
+                    var validLines = SearchRootLines(depth, logLevel, cancellationToken);
+                    // We need to re-populate it with the best PV
 
-                    // A temporary reduction is used for fail highs, because the verification for those 'too good' lines
-                    // are expected to happen at lower depths
-                    int failHighReduction = 0;
+                    _pVTable.Clear();
 
-                    alpha = Math.Clamp(lastSearchResult.Score - window, EvaluationConstants.MinEval, EvaluationConstants.MaxEval);
-                    beta = Math.Clamp(lastSearchResult.Score + window, EvaluationConstants.MinEval, EvaluationConstants.MaxEval);
-
-                    if (_logger.IsEnabled(logLevel))
+                    if (validLines > 0)
                     {
-                        _logger.Log(logLevel,
-                            "[#{EngineId}] Depth {Depth}: asp-win [{Alpha}, {Beta}] for previous search score {Score}, nodes {Nodes}",
-                            _id, depth, alpha, beta, lastSearchResult.Score, _nodes);
+                        bestScore = _rootMoves[0].Score;
+
+                        // Before clearing it above, The PV table held the PV of the last line searched.
+                        // However, it's the strongest line's PV the one we need for the rest of the logic
+                        _rootMoves[0].PV.CopyTo(_pVTable.Array, 0);
+
+                        extraLines = BuildExtraLines(validLines, depth);
                     }
-
-                    Debug.Assert(
-                        lastSearchResult.Mate == 0
-                            ? lastSearchResult.Score < EvaluationConstants.PositiveCheckmateDetectionLimit && lastSearchResult.Score > EvaluationConstants.NegativeCheckmateDetectionLimit
-                            : Math.Abs(lastSearchResult.Score) < EvaluationConstants.CheckMateBaseEvaluation && (lastSearchResult.Score > EvaluationConstants.PositiveCheckmateDetectionLimit || lastSearchResult.Score < EvaluationConstants.NegativeCheckmateDetectionLimit));
-
-                    while (true)
+                    else
                     {
-                        var depthToSearch = depth - failHighReduction;
-                        Debug.Assert(depthToSearch > 0);
-
-                        if (_logger.IsEnabled(logLevel))
-                        {
-                            _logger.Log(logLevel,
-                                "[#{EngineId}] Asp-win depth {Depth} ({DepthWithoutReduction} - {Reduction}), window {Window}: [{Alpha}, {Beta}] for score {Score}, time {Time}, nodes {Nodes}",
-                                _id, depthToSearch, depth, failHighReduction, window, alpha, beta, bestScore, _stopWatch.ElapsedMilliseconds, _nodes);
-                        }
-
-                        bestScore = NegaMax(depth: depthToSearch, ply: 0, alpha, beta, cutnode: false, cancellationToken);
-                        Debug.Assert(bestScore > EvaluationConstants.MinEval && bestScore < EvaluationConstants.MaxEval);
-
-                        // 13, 19, 28, 42, 63, 94, 141, 211, 316, 474, 711, 1066, 1599, 2398, 3597, 5395, 8092, 12138, 18207, 27310, EvaluationConstants.MaxEval
-                        window = Math.Min(EvaluationConstants.MaxEval, (int)(window * Configuration.EngineSettings.AspirationWindow_Multiplier));
-
-                        // Depth change: https://github.com/lynx-chess/Lynx/pull/440
-                        if (alpha >= bestScore)     // Fail low
-                        {
-                            alpha = Math.Clamp(bestScore - window, EvaluationConstants.MinEval, EvaluationConstants.MaxEval);
-                            beta = (alpha + beta) >> 1;  // (alpha + beta) / 2
-                            failHighReduction = 0;
-                        }
-                        else if (beta <= bestScore)     // Fail high
-                        {
-                            beta = Math.Clamp(bestScore + window, EvaluationConstants.MinEval, EvaluationConstants.MaxEval);
-                            if (failHighReduction < 3)
-                            {
-                                ++failHighReduction;
-                            }
-                        }
-                        else
-                        {
-                            break;
-                        }
-
-                        if (bestScore > EvaluationConstants.CheckMateBaseEvaluation)
-                        {
-                            _logger.Warn(
-                                "[#{EngineId}] Depth {Depth}: potential +X checkmate detected in position {Position}, but score {BestScore} outside of the limits",
-                                _id, depth, Game.PositionBeforeLastSearch.FEN(Game.HalfMovesWithoutCaptureOrPawnMove), bestScore);
-
-                            bestScore = EvaluationConstants.PositiveCheckmateDetectionLimit + 1;
-
-                            break;
-                        }
-
-                        if (bestScore < -EvaluationConstants.CheckMateBaseEvaluation)
-                        {
-                            // TODO bug
-                            _logger.Warn(
-                            //_logger.Info(
-                                "[#{EngineId}] Depth {Depth}: potential -X checkmate detected in position {Position}, but score {BestScore} outside of the limits",
-                                _id, depth, Game.PositionBeforeLastSearch.FEN(Game.HalfMovesWithoutCaptureOrPawnMove), bestScore);
-
-                            bestScore = EvaluationConstants.NegativeCheckmateDetectionLimit - 1;
-
-                            break;
-                        }
+                        _logger.Warn("No best move found while doing MultiPV {MultiPV} of {Position}",
+                        _multiPV, Game.PositionBeforeLastSearch.FEN(Game.HalfMovesWithoutCaptureOrPawnMove));
                     }
                 }
 
-                //PrintPvTable(depth: depth);
-                ValidatePVTable();
                 Debug.Assert(bestScore != EvaluationConstants.MinEval);
 
-                var bestScoreAbs = Math.Abs(bestScore);
-                bool isMateDetected = bestScoreAbs > EvaluationConstants.PositiveCheckmateDetectionLimit && bestScoreAbs < EvaluationConstants.CheckMateBaseEvaluation;
-                mate = isMateDetected
-                    ? Utils.CalculateMateInX(bestScore, bestScoreAbs)
-                    : 0;
+                mate = CalculateMate(bestScore);
 
                 var oldBestMove = lastSearchResult?.BestMove;
                 var oldScore = lastSearchResult?.Score ?? 0;
-                var lastSearchResultCandidate = UpdateLastSearchResult(lastSearchResult, bestScore, depth, mate);
+                var lastSearchResultCandidate = UpdateLastSearchResult(lastSearchResult, bestScore, depth, mate, extraLines);
 
                 if (lastSearchResultCandidate.BestMove == default)
                 {
                     _logger.Warn(
-                        "[#{EngineId}] Depth {Depth}: search didn't produce a best move for position {Position}. Score {Score} (mate in {Mate}?) detected",
-                        _id, depth, Game.PositionBeforeLastSearch.FEN(Game.HalfMovesWithoutCaptureOrPawnMove), bestScore, mate);
+                        "[#{EngineId}] Depth {Depth}: search didn't produce a best move for position {Position} after {Time}ms. Score {Score} (mate in {Mate}?) detected",
+                        _id, depth, Game.PositionBeforeLastSearch.FEN(Game.HalfMovesWithoutCaptureOrPawnMove), _stopWatch.ElapsedMilliseconds, bestScore, mate);
 
                     _bestMoveStability = 0;
                     _scoreDelta = 0;
@@ -271,7 +269,11 @@ public sealed partial class Engine
 
                 _scoreDelta = oldScore - lastSearchResult.Score;
 
-                _engineWriter.TryWrite(lastSearchResult);
+                if (!Configuration.EngineSettings.UCI_Minimal)
+                {
+                    _engineWriter.TryWrite(lastSearchResult);
+                }
+
             } while (StopSearchCondition(lastSearchResult?.BestMove, depth++, mate, bestScore, isPondering));
         }
         catch (OperationCanceledException)
@@ -291,15 +293,16 @@ public sealed partial class Engine
                 _id, depth, _stopWatch.ElapsedMilliseconds, _searchConstraints.HardLimitTimeBound, _nodes);
 #pragma warning restore S6667 // Logging in a catch clause should pass the caught exception as a parameter.
 
+            _pVTable.Clear();
             for (int i = 0; i < lastSearchResult?.Moves.Length; ++i)
             {
-                _pVTable[i] = lastSearchResult.Moves[i];
+                _pVTable.Pointer[i] = lastSearchResult.Moves[i];
             }
         }
         catch (Exception e) when (e is not LynxException)
         {
             _logger.Error(e,
-                "[#{EngineId}] Depth {Depth}: unexpected error ocurred during the search of position {Position}, best move will be returned\n",
+                "[#{EngineId}] Depth {Depth}: unexpected error occurred during the search of position {Position}, best move will be returned\n",
                 _id, depth, Game.PositionBeforeLastSearch.FEN(Game.HalfMovesWithoutCaptureOrPawnMove));
         }
         finally
@@ -317,6 +320,266 @@ public sealed partial class Engine
         //}
 
         return GenerateFinalSearchResult(lastSearchResult, bestScore, depth, firstLegalMove, isPondering);
+    }
+
+    /// <summary>
+    /// Searches the root position at the given depth.
+    /// Uses aspiration windows centered in <paramref name="expectedScore"/> when the depth is high enough and there is one,
+    /// and a full window search otherwise
+    /// </summary>
+    /// <param name="expectedScore">lastSearchResult.Score</param>
+    /// <returns>Score of the search, whose PV is left in <see cref="_pVTable"/></returns>
+    private int SearchRoot(int depth, int? expectedScore, LogLevel logLevel, CancellationToken cancellationToken)
+    {
+        int bestScore = EvaluationConstants.MinEval;
+
+        if (depth < Configuration.EngineSettings.AspirationWindow_MinDepth
+            || expectedScore is null)
+        {
+            return NegaMax(cancellationToken, depth: depth, ply: 0, EvaluationConstants.MinEval, EvaluationConstants.MaxEval, cutnode: false);
+        }
+
+        // 🔍 Aspiration windows - search using a window around an expected score (the previous search one)
+        // If the resulting score doesn't fall inside of the window, it is widened it until it does
+        var window = Configuration.EngineSettings.AspirationWindow_Base;
+
+        // A temporary reduction is used for fail highs, because the verification for those 'too good' lines
+        // are expected to happen at lower depths
+        int failHighReduction = 0;
+
+        var alpha = Math.Clamp(expectedScore.Value - window, EvaluationConstants.MinEval, EvaluationConstants.MaxEval);
+        var beta = Math.Clamp(expectedScore.Value + window, EvaluationConstants.MinEval, EvaluationConstants.MaxEval);
+
+        if (_logger.IsEnabled(logLevel))
+        {
+            _logger.Log(logLevel,
+                "[#{EngineId}] Depth {Depth}: asp-win [{Alpha}, {Beta}] for previous search score {Score}, nodes {Nodes}",
+                _id, depth, alpha, beta, expectedScore.Value, _nodes);
+        }
+
+        Debug.Assert(Math.Abs(expectedScore.Value) < EvaluationConstants.CheckMateBaseEvaluation);
+
+        while (true)
+        {
+            var depthToSearch = depth - failHighReduction;
+            Debug.Assert(depthToSearch > 0);
+
+            // Alpha and beta values close to checkmate scores due to window widening can cause false mate reporting (very high/low mate values) after being saved in TT
+            if (beta >= EvaluationConstants.PositiveCheckmateDetectionLimit)
+            {
+                beta = EvaluationConstants.MaxEval;
+            }
+
+            if (alpha <= EvaluationConstants.NegativeCheckmateDetectionLimit)
+            {
+                alpha = EvaluationConstants.MinEval;
+            }
+
+            if (_logger.IsEnabled(logLevel))
+            {
+                _logger.Log(logLevel,
+                    "[#{EngineId}] Asp-win depth {Depth} ({DepthWithoutReduction} - {Reduction}), window {Window}: [{Alpha}, {Beta}] for score {Score}, time {Time}, nodes {Nodes}",
+                    _id, depthToSearch, depth, failHighReduction, window, alpha, beta, bestScore, _stopWatch.ElapsedMilliseconds, _nodes);
+            }
+
+            bestScore = NegaMax(cancellationToken, depth: depthToSearch, ply: 0, alpha, beta, cutnode: false);
+            Debug.Assert(bestScore > EvaluationConstants.MinEval && bestScore < EvaluationConstants.MaxEval);
+
+            // 13, 19, 28, 42, 63, 94, 141, 211, 316, 474, 711, 1066, 1599, 2398, 3597, 5395, 8092, 12138, 18207, 27310, EvaluationConstants.MaxEval
+            window = Math.Min(EvaluationConstants.MaxEval, (int)(window * Configuration.EngineSettings.AspirationWindow_Multiplier));
+
+            // Depth change: https://github.com/lynx-chess/Lynx/pull/440
+            if (alpha >= bestScore)     // Fail low
+            {
+                alpha = Math.Clamp(bestScore - window, EvaluationConstants.MinEval, EvaluationConstants.MaxEval);
+                beta = (alpha + beta) >> 1;  // (alpha + beta) / 2
+                failHighReduction = 0;
+            }
+            else if (beta <= bestScore)     // Fail high
+            {
+                beta = Math.Clamp(bestScore + window, EvaluationConstants.MinEval, EvaluationConstants.MaxEval);
+                if (failHighReduction < 3)
+                {
+                    ++failHighReduction;
+                }
+            }
+            else
+            {
+                break;
+            }
+
+            if (bestScore > EvaluationConstants.CheckMateBaseEvaluation)
+            {
+                _logger.Warn(
+                    "[#{EngineId}] Depth {Depth}: potential +X checkmate detected in position {Position}, but score {BestScore} outside of the limits",
+                    _id, depth, Game.PositionBeforeLastSearch.FEN(Game.HalfMovesWithoutCaptureOrPawnMove), bestScore);
+
+                bestScore = EvaluationConstants.PositiveCheckmateDetectionLimit + 1;
+
+                break;
+            }
+
+            if (bestScore < -EvaluationConstants.CheckMateBaseEvaluation)
+            {
+                _logger.Warn(
+                    "[#{EngineId}] Depth {Depth}: potential -X checkmate detected in position {Position}, but score {BestScore} outside of the limits",
+                    _id, depth, Game.PositionBeforeLastSearch.FEN(Game.HalfMovesWithoutCaptureOrPawnMove), bestScore);
+
+                bestScore = EvaluationConstants.NegativeCheckmateDetectionLimit - 1;
+
+                break;
+            }
+        }
+
+        return bestScore;
+    }
+
+    [SkipLocalsInit]
+    private unsafe void InitializeRootMoves()
+    {
+        Span<Move> moves = stackalloc Move[Constants.MaxNumberOfPseudolegalMovesInAPosition];
+
+        _rootMovesCount = 0;
+
+        foreach (var move in MoveGenerator.GenerateAllMoves(Game.CurrentPosition, moves))
+        {
+            var gameState = Game.CurrentPosition.MakeMove(move);
+            bool isPositionValid = Game.CurrentPosition.WasProduceByAValidMove();
+            Game.CurrentPosition.UnmakeMove(move, gameState);
+
+            if (isPositionValid && IsSearchMove(move))
+            {
+                _rootMoves[_rootMovesCount++] = new RootMove(move);
+            }
+        }
+
+        _multiPV = Math.Clamp(_rootMovesCount, 1, Configuration.EngineSettings.MultiPV);
+    }
+
+    /// <summary>
+    /// Searches the first <see cref="_multiPV"/> PV lines of the root position at the given depth, one after the other.
+    /// Moves chosen as the best ones of the previous lines are excluded from the search of the following ones.
+    /// After this method, the first moves of <see cref="_rootMoves"/> are the PV lines (as many as the returned value), sorted by score
+    /// </summary>
+    /// <returns>Number of PV lines successfully searched</returns>
+    private int SearchRootLines(int depth, LogLevel logLevel, CancellationToken cancellationToken)
+    {
+        for (_pvIndex = 0; _pvIndex < _multiPV; ++_pvIndex)
+        {
+            var previousScore = _rootMoves[_pvIndex].Score;
+
+            var score = SearchRoot(
+                depth,
+                previousScore != RootMove.DefaultScore ? previousScore : null,
+                logLevel,
+                cancellationToken);
+
+            ValidatePVTable();
+
+            var pvTableSpan = _pVTable.Array.AsSpan();
+            var pvLength = pvTableSpan.IndexOf(0);
+            if (pvLength <= 0)
+            {
+                _logger.Warn(
+                    "[#{EngineId}] Depth {Depth}: PV line {PVIndex} didn't produce a best move for position {Position}. Score {Score} detected",
+                    _id, depth, _pvIndex + 1, Game.PositionBeforeLastSearch.FEN(Game.HalfMovesWithoutCaptureOrPawnMove), score);
+
+                return _pvIndex;
+            }
+
+            var pv = pvTableSpan[..pvLength].ToArray();
+            var firstPVMove = pv[0];
+
+            // Search the RootMove equivalent of firstPVMove in the unfinished part of _rootMoves
+            var rootMoveIndex = -1;
+            for (int i = _pvIndex; i < _rootMovesCount; ++i)
+            {
+                if (_rootMoves[i].Move == firstPVMove)
+                {
+                    rootMoveIndex = i;
+                    break;
+                }
+            }
+
+            if (rootMoveIndex == -1)
+            {
+                _logger.Warn(
+                    "[#{EngineId}] Depth {Depth}: PV line {PVIndex} best move {Move} not found among the remaining root moves of position {Position}",
+                    _id, depth, _pvIndex + 1, firstPVMove.UCIString(), Game.PositionBeforeLastSearch.FEN(Game.HalfMovesWithoutCaptureOrPawnMove));
+
+                return _pvIndex;
+            }
+
+            // Move that RootMove to _pvIndex, right after the previously finished PV lines, keeping the relative order of the rest (stable)
+            var rootMove = _rootMoves[rootMoveIndex];
+            Array.Copy(_rootMoves, _pvIndex, _rootMoves, _pvIndex + 1, rootMoveIndex - _pvIndex);
+            rootMove.Score = score;
+            rootMove.PV = pv;
+            _rootMoves[_pvIndex] = rootMove;
+
+            // Sort by score the lines searched so far. Lines before this one were already sorted, so only this one can be misplaced
+            for (int i = _pvIndex; i > 0 && _rootMoves[i].Score > _rootMoves[i - 1].Score; --i)
+            {
+                (_rootMoves[i], _rootMoves[i - 1]) = (_rootMoves[i - 1], _rootMoves[i]);
+            }
+        }
+
+        return _multiPV;
+    }
+
+    /// <summary>
+    /// Whether <paramref name="move"/> has already been chosen as the best move of a previous PV line of the current depth
+    /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private bool WasSearchedAsRootMove(Move move)
+    {
+        for (int i = 0; i < _pvIndex; ++i)
+        {
+            if (_rootMoves[i].Move == move)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private bool IsSearchMove(Move move) =>
+        _searchMoves.Length == 0 || Array.IndexOf(_searchMoves, move) >= 0;
+
+    private SearchResult[] BuildExtraLines(int validLines, int depth)
+    {
+        var extraLinesCount = validLines - 1;
+        var extraLines = new SearchResult[extraLinesCount];
+
+        for (int i = 0; i < extraLinesCount; ++i)
+        {
+            ref var rootMove = ref _rootMoves[i + 1];
+
+            extraLines[i] = new SearchResult(
+#if MULTITHREAD_DEBUG
+                _id,
+#endif
+                rootMove.PV[0], rootMove.Score, depth, rootMove.PV, CalculateMate(rootMove.Score))
+            {
+                MultiPVIndex = i + 2,
+                DepthReached = _maxDepthReached.Array.Max(),
+            };
+        }
+
+        return extraLines;
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static int CalculateMate(int score)
+    {
+        var scoreAbs = Math.Abs(score);
+        bool isMateDetected = scoreAbs > EvaluationConstants.PositiveCheckmateDetectionLimit && scoreAbs < EvaluationConstants.CheckMateBaseEvaluation;
+
+        return isMateDetected
+            ? Utils.CalculateMateInX(score, scoreAbs)
+            : 0;
     }
 
     private bool StopSearchCondition(Move? bestMove, int depth, int mate, int bestScore, bool isPondering)
@@ -389,15 +652,30 @@ public sealed partial class Engine
         }
 
         var maxDepth = _searchConstraints.MaxDepth;
-        if (maxDepth > 0)
+        if (maxDepth != SearchConstraints.DefaultMaxDepth)
         {
             var shouldContinue = depth + 1 <= maxDepth;
 
             if (!shouldContinue)
             {
                 _logger.Log(logLevel,
-                    "[#{EngineId}] Depth {Depth}: stopping, max. depth reached",
+                    "[#{EngineId}] Depth {Depth}: stopping, max. go command depth reached",
                     _id, depth);
+            }
+
+            return shouldContinue;
+        }
+
+        var maxNodes = _searchConstraints.MaxNodes;
+        if (maxNodes != SearchConstraints.DefaultMaxNodes)
+        {
+            var shouldContinue = _nodes <= maxNodes;
+
+            if (!shouldContinue)
+            {
+                _logger.Log(logLevel,
+                    "[#{EngineId}] Nodes {Nodes}: stopping, go command nodes reached",
+                    _id, _nodes);
             }
 
             return shouldContinue;
@@ -432,17 +710,13 @@ public sealed partial class Engine
 
     [SkipLocalsInit]
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private bool OnlyOneLegalMove(ref Move firstLegalMove, [NotNullWhen(true)] out SearchResult? result)
+    private unsafe bool OnlyOneLegalMove(ref Move firstLegalMove, [NotNullWhen(true)] out SearchResult? result)
     {
         bool onlyOneLegalMove = false;
 
         Span<Move> moves = stackalloc Move[Constants.MaxNumberOfPseudolegalMovesInAPosition];
 
-        Span<BitBoard> attacks = stackalloc BitBoard[12];
-        Span<BitBoard> attacksBySide = stackalloc BitBoard[2];
-        var evaluationContext = new EvaluationContext(attacks, attacksBySide);
-
-        foreach (var move in MoveGenerator.GenerateAllMoves(Game.CurrentPosition, ref evaluationContext, moves))
+        foreach (var move in MoveGenerator.GenerateAllMoves(Game.CurrentPosition, moves))
         {
             var gameState = Game.CurrentPosition.MakeMove(move);
             bool isPositionValid = Game.CurrentPosition.WasProduceByAValidMove();
@@ -480,12 +754,12 @@ public sealed partial class Engine
 #if MULTITHREAD_DEBUG
                 _id,
 #endif
-                firstLegalMove, score, 0, [firstLegalMove])
+                firstLegalMove, score, targetDepth: 1, [firstLegalMove])
             {
-                DepthReached = 0,
+                DepthReached = 1,
                 Nodes = 0,
-                Time = 0,
-                NodesPerSecond = 0
+                Time = 1,
+                NodesPerSecond = 1,
             };
 
             return true;
@@ -497,12 +771,10 @@ public sealed partial class Engine
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private SearchResult UpdateLastSearchResult(SearchResult? lastSearchResult,
-        int bestScore, int depth, int mate)
+        int bestScore, int depth, int mate, SearchResult[] extraLines)
     {
-        var pvTableSpan = _pVTable.AsSpan();
+        var pvTableSpan = _pVTable.Array.AsSpan();
         var pvMoves = pvTableSpan[..pvTableSpan.IndexOf(0)].ToArray();
-
-        var maxDepthReached = _maxDepthReached.Max();
 
         var elapsedSeconds = Utils.CalculateElapsedSeconds(_stopWatch);
 
@@ -513,10 +785,11 @@ public sealed partial class Engine
 #endif
             pvMoves.FirstOrDefault(), bestScore, depth, pvMoves, mate)
         {
-            DepthReached = maxDepthReached,
+            DepthReached = _maxDepthReached.Array.Max(),
             Nodes = _nodes,
             Time = Utils.CalculateUCITime(elapsedSeconds),
-            NodesPerSecond = Utils.CalculateNps(_nodes, elapsedSeconds)
+            NodesPerSecond = Utils.CalculateNps(_nodes, elapsedSeconds),
+            ExtraLines = extraLines,
         };
     }
 
@@ -552,7 +825,7 @@ public sealed partial class Engine
 
         var elapsedSeconds = Utils.CalculateElapsedSeconds(_stopWatch);
 
-        finalSearchResult.DepthReached = Math.Max(finalSearchResult.DepthReached, _maxDepthReached.LastOrDefault(item => item != default));
+        finalSearchResult.DepthReached = Math.Max(finalSearchResult.DepthReached, _maxDepthReached.Array.LastOrDefault(item => item != default));
         finalSearchResult.Nodes = _nodes;
         finalSearchResult.Time = Utils.CalculateUCITime(elapsedSeconds);
         finalSearchResult.NodesPerSecond = Utils.CalculateNps(_nodes, elapsedSeconds);
@@ -568,7 +841,7 @@ public sealed partial class Engine
     /// <summary>
     /// Find the best move without searching, based on TT and <see cref="ScoreMove(int, int, short)"/>
     /// </summary>
-    private SearchResult BestMoveRoot(Move firstLegalMove)
+    private unsafe SearchResult BestMoveRoot(Move firstLegalMove)
     {
         var score = 0;
         ShortMove ttBestMove = default;
@@ -587,17 +860,19 @@ public sealed partial class Engine
             }
         }
 
-        Span<BitBoard> attacks = stackalloc BitBoard[12];
-        Span<BitBoard> attacksBySide = stackalloc BitBoard[2];
-        var evaluationContext = new EvaluationContext(attacks, attacksBySide);
+        // TODO calculate manually
+        Span<Bitboard> buffer = stackalloc Bitboard[EvaluationContext.RequiredBufferSize];
+        var evaluationContext = new EvaluationContext(buffer);
+        position.CalculateThreats(ref evaluationContext);
+        var oppositeSideAttacks = evaluationContext.AttacksBySide[Utils.OppositeSide((int)position.Side)];
 
         Span<Move> pseudoLegalMoves = stackalloc Move[Constants.MaxNumberOfPseudolegalMovesInAPosition];
-        pseudoLegalMoves = MoveGenerator.GenerateAllMoves(position, ref evaluationContext, pseudoLegalMoves);
+        pseudoLegalMoves = MoveGenerator.GenerateAllMoves(position, pseudoLegalMoves, oppositeSideAttacks);
 
         Span<int> moveScores = stackalloc int[pseudoLegalMoves.Length];
         for (int i = 0; i < pseudoLegalMoves.Length; ++i)
         {
-            moveScores[i] = ScoreMove(position, pseudoLegalMoves[i], 0, ref evaluationContext, ttBestMove);
+            moveScores[i] = ScoreMove(position, pseudoLegalMoves[i], 0, oppositeSideAttacks, ttBestMove);
         }
 
         for (int i = 0; i < pseudoLegalMoves.Length; ++i)
@@ -612,6 +887,11 @@ public sealed partial class Engine
             }
 
             var move = pseudoLegalMoves[i];
+
+            if (!IsSearchMove(move))
+            {
+                continue;
+            }
 
             var gameState = position.MakeMove(move);
             if (!position.WasProduceByAValidMove())
@@ -632,9 +912,9 @@ public sealed partial class Engine
 #if MULTITHREAD_DEBUG
                 _id,
 #endif
-                move, singleMoveEval, 0, [move])
+                move, singleMoveEval, targetDepth: 1, [move])
             {
-                DepthReached = 0
+                DepthReached = 1,
             };
         }
 

@@ -1,4 +1,4 @@
-﻿using Lynx.Model;
+using Lynx.Model;
 using System.Diagnostics;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
@@ -10,10 +10,10 @@ namespace Lynx;
 public sealed partial class Engine
 {
     /// <summary>
-    /// Returns the score evaluation of a move taking into account <paramref name="bestMoveTTCandidate"/>, <see cref="MostValueableVictimLeastValuableAttacker"/>, <see cref="_killerMoves"/> and <see cref="_quietHistory"/>
+    /// Returns the score evaluation of a move
     /// </summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    internal int ScoreMove(Position position, Move move, int ply, ref EvaluationContext evaluationContext, ShortMove bestMoveTTCandidate = default)
+    internal unsafe int ScoreMove(Position position, Move move, int ply, Bitboard oppositeSideAttacks, ShortMove bestMoveTTCandidate)
     {
         if ((ShortMove)move == bestMoveTTCandidate)
         {
@@ -27,17 +27,18 @@ public sealed partial class Engine
 
         if (!isCapture && !isPromotion)
         {
-            var thisPlyKillerMovesBaseIndex = ply * 2;
-            ref var killerMovesBase = ref MemoryMarshal.GetArrayDataReference(_killerMoves);
+            Debug.Assert((uint)((ply * 2) + 1) < (uint)_killerMoves.Length);
+
+            var thisPlyKillerMoves = _killerMoves.Pointer + (ply * 2);
 
             // 1st killer move
-            if (Unsafe.Add(ref killerMovesBase, thisPlyKillerMovesBaseIndex) == move)
+            if (thisPlyKillerMoves[0] == move)
             {
                 return FirstKillerMoveValue;
             }
 
             // 2nd killer move
-            if (Unsafe.Add(ref killerMovesBase, thisPlyKillerMovesBaseIndex + 1) == move)
+            if (thisPlyKillerMoves[1] == move)
             {
                 return SecondKillerMoveValue;
             }
@@ -50,19 +51,22 @@ public sealed partial class Engine
                     return CounterMoveValue;
                 }
 
+                var piece = move.Piece();
+                var targetSquare = move.TargetSquare();
+
                 // Counter move history
                 return BaseMoveScore
-                    + QuietHistoryEntry(position, move, ref evaluationContext)
-                    + ContinuationHistoryEntry(move.Piece(), move.TargetSquare(), ply - 1);
+                    + QuietHistoryEntry(move, oppositeSideAttacks)
+                    + ContinuationHistoryEntry(piece, targetSquare, ply);
             }
 
             // History move or 0 if not found
             return BaseMoveScore
-                + QuietHistoryEntry(position, move, ref evaluationContext);
+                + QuietHistoryEntry(move, oppositeSideAttacks);
         }
 
         // Queen promotion
-        if ((promotedPiece + 2) % 6 == 0)
+        if (isPromotion && (promotedPiece == (int)Piece.Q || promotedPiece == (int)Piece.q))
         {
             if (isCapture)
             {
@@ -70,7 +74,7 @@ public sealed partial class Engine
             }
 
             return PromotionMoveScoreValue
-                + (SEE.HasPositiveScore(Game.CurrentPosition, move)
+                + (SEE.HasPositiveScore(position, move)
                     ? GoodCaptureMoveBaseScoreValue
                     : BadCaptureMoveBaseScoreValue);
         }
@@ -79,16 +83,16 @@ public sealed partial class Engine
         {
             var piece = move.Piece();
             Debug.Assert(capturedPiece != (int)Piece.K && capturedPiece != (int)Piece.k,
-                $"{move.UCIString()} capturing king is generated in position {Game.CurrentPosition.FEN(Game.HalfMovesWithoutCaptureOrPawnMove)}");
+                $"{move.UCIString()} capturing king is generated in position {position.FEN(Game.HalfMovesWithoutCaptureOrPawnMove)}");
 
-            var baseCaptureScore = (isPromotion || move.IsEnPassant() || SEE.IsGoodCapture(Game.CurrentPosition, move))
+            var baseCaptureScore = (isPromotion || move.IsEnPassant() || SEE.IsGoodCapture(position, move))
                 ? GoodCaptureMoveBaseScoreValue
                 : BadCaptureMoveBaseScoreValue;
 
             return baseCaptureScore
-                + MostValueableVictimLeastValuableAttacker[piece][capturedPiece]
+                + SearchTablesPinned.MostValuableVictimLeastValuableAttacker(piece, capturedPiece)
                 //+ EvaluationConstants.MVV_PieceValues[capturedPiece]
-                + CaptureHistoryEntry(move);
+                + CaptureHistoryEntry(piece, move.TargetSquare(), capturedPiece);
         }
 
         if (isPromotion)
@@ -101,11 +105,28 @@ public sealed partial class Engine
         return BaseMoveScore;
     }
 
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal unsafe int ScoreQuietMove(Move move, int ply, Bitboard oppositeSideAttacks, short* ply1ContinuationHistory, short* ply2ContinuationHistory, in LesserAttackers lesserAttackers)
+    {
+        var score = BaseMoveScore
+            + QuietHistoryEntry(move, oppositeSideAttacks)
+            + lesserAttackers.Score(move);
+
+        if (ply >= 1)
+        {
+            var commonContHistIndex = ContinuationHistoryMoveIndex(move.Piece(), move.TargetSquare());
+
+            score += ply1ContinuationHistory[commonContHistIndex] + ply2ContinuationHistory[commonContHistIndex];
+        }
+
+        return score;
+    }
+
     /// <summary>
-    /// Returns the score evaluation of a move taking into account <paramref name="bestMoveTTCandidate"/>, <see cref="MostValueableVictimLeastValuableAttacker"/>, <see cref="_killerMoves"/> and <see cref="_quietHistory"/>
+    /// Returns the score evaluation of a move
     /// </summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    internal int ScoreMoveQSearch(Move move, ShortMove bestMoveTTCandidate = default)
+    internal int ScoreMoveQSearch(Position position, Move move, ShortMove bestMoveTTCandidate = default)
     {
         if ((ShortMove)move == bestMoveTTCandidate)
         {
@@ -118,7 +139,7 @@ public sealed partial class Engine
         var isCapture = capturedPiece != (int)Piece.None;
 
         // Queen promotion
-        if ((promotedPiece + 2) % 6 == 0)
+        if (isPromotion && (promotedPiece == (int)Piece.Q || promotedPiece == (int)Piece.q))
         {
             if (isCapture)
             {
@@ -126,25 +147,25 @@ public sealed partial class Engine
             }
 
             return PromotionMoveScoreValue
-                + (SEE.HasPositiveScore(Game.CurrentPosition, move)
+                + (SEE.HasPositiveScore(position, move)
                     ? GoodCaptureMoveBaseScoreValue
                     : BadCaptureMoveBaseScoreValue);
         }
 
         if (isCapture)
         {
-            var baseCaptureScore = (isPromotion || move.IsEnPassant() || SEE.IsGoodCapture(Game.CurrentPosition, move))
+            var baseCaptureScore = (isPromotion || move.IsEnPassant() || SEE.IsGoodCapture(position, move))
                 ? GoodCaptureMoveBaseScoreValue
                 : BadCaptureMoveBaseScoreValue;
 
             var piece = move.Piece();
             Debug.Assert(capturedPiece != (int)Piece.K && capturedPiece != (int)Piece.k,
-                $"{move.UCIString()} capturing king is generated in position {Game.CurrentPosition.FEN(Game.HalfMovesWithoutCaptureOrPawnMove)}");
+                $"{move.UCIString()} capturing king is generated in position {position.FEN(Game.HalfMovesWithoutCaptureOrPawnMove)}");
 
             return baseCaptureScore
-                + MostValueableVictimLeastValuableAttacker[piece][capturedPiece]
+                + SearchTablesPinned.MostValuableVictimLeastValuableAttacker(piece, capturedPiece)
                 //+ EvaluationConstants.MVV_PieceValues[capturedPiece]
-                + CaptureHistoryEntry(move);
+                + CaptureHistoryEntry(piece, move.TargetSquare(), capturedPiece);
         }
 
         if (isPromotion)
@@ -156,10 +177,10 @@ public sealed partial class Engine
     }
 
     /// <summary>
-    /// Quiet history, contination history, killers and counter moves
+    /// Quiet history, continuation history, killers and counter moves
     /// </summary>
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private void UpdateMoveOrderingHeuristicsOnQuietBetaCutoff(Position position, int depth, int ply, ReadOnlySpan<int> visitedMoves, int visitedMovesCounter, int move, bool isRoot, bool pvNode, ref EvaluationContext evaluationContext)
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private unsafe void UpdateMoveOrderingHeuristicsOnQuietBetaCutoff(Position position, int depth, int ply, ReadOnlySpan<int> visitedMoves, int visitedMovesCounter, int move, bool isRoot, bool pvNode, ref EvaluationContext evaluationContext)
     {
         var piece = move.Piece();
         var targetSquare = move.TargetSquare();
@@ -169,18 +190,28 @@ public sealed partial class Engine
         {
             // 🔍 Quiet history moves
             // Doing this only in beta cutoffs (instead of when eval > alpha) was suggested by Sirius author
-            int rawHistoryBonus = HistoryBonus[depth];
-            int rawHistoryMalus = HistoryMalus[depth];
+            Debug.Assert((uint)depth < (uint)SearchTablesPinned.DepthCount);
 
-            ref var quietHistoryEntry = ref QuietHistoryEntry(position, move, ref evaluationContext);
-            quietHistoryEntry = ScoreHistoryMove(quietHistoryEntry, rawHistoryBonus);
+            int rawHistoryBonus = SearchTablesPinned.HistoryBonus[depth];
+            int rawHistoryMalus = SearchTablesPinned.HistoryMalus[depth];
+
+            var oppositeSideAttacks = evaluationContext.AttacksBySide[Utils.OppositeSide((int)position.Side)];
+            Debug.Assert(oppositeSideAttacks.NotEmpty());
+
+            var sourceSquare = move.SourceSquare();
+            var isStartSquareAttacked = oppositeSideAttacks.GetBit(sourceSquare) ? 1 : 0;
+            var isTargetSquareAttacked = oppositeSideAttacks.GetBit(targetSquare) ? 1 : 0;
+
+            ref var pieceToQuietHistoryEntry = ref PieceToQuietHistoryEntry(piece, targetSquare, isStartSquareAttacked, isTargetSquareAttacked);
+            pieceToQuietHistoryEntry = (short)ScoreHistoryMove(pieceToQuietHistoryEntry, rawHistoryBonus);
+
+            ref var butterflyQuietHistoryEntry = ref ButterflyQuietHistoryEntry(sourceSquare, targetSquare, isStartSquareAttacked, isTargetSquareAttacked);
+            butterflyQuietHistoryEntry = (short)ScoreHistoryMove(butterflyQuietHistoryEntry, rawHistoryBonus);
 
             if (!isRoot)
             {
                 // 🔍 Continuation history
-                // - Counter move history (continuation history, ply - 1)
-                ref var continuationHistoryEntry = ref ContinuationHistoryEntry(piece, targetSquare, ply - 1);
-                continuationHistoryEntry = ScoreHistoryMove(continuationHistoryEntry, rawHistoryBonus);
+                UpdateContinuationHistory(piece, targetSquare, ply, rawHistoryBonus);
             }
 
             ref int visitedMovesBase = ref MemoryMarshal.GetReference(visitedMoves);
@@ -196,32 +227,39 @@ public sealed partial class Engine
 
                     // 🔍 Quiet history penalty / malus
                     // When a quiet move fails high, penalize previous visited quiet moves
-                    quietHistoryEntry = ref QuietHistoryEntry(position, visitedMove, ref evaluationContext);
-                    quietHistoryEntry = ScoreHistoryMove(quietHistoryEntry, -rawHistoryMalus);
+                    var visitedMoveSourceSquare = visitedMove.SourceSquare();
+                    var visitedIsStartSquareAttacked = oppositeSideAttacks.GetBit(visitedMoveSourceSquare) ? 1 : 0;
+                    var visitedIsTargetSquareAttacked = oppositeSideAttacks.GetBit(visitedMoveTargetSquare) ? 1 : 0;
+
+                    pieceToQuietHistoryEntry = ref PieceToQuietHistoryEntry(visitedMovePiece, visitedMoveTargetSquare, visitedIsStartSquareAttacked, visitedIsTargetSquareAttacked);
+                    pieceToQuietHistoryEntry = (short)ScoreHistoryMove(pieceToQuietHistoryEntry, -rawHistoryMalus);
+
+                    butterflyQuietHistoryEntry = ref ButterflyQuietHistoryEntry(visitedMoveSourceSquare, visitedMoveTargetSquare, visitedIsStartSquareAttacked, visitedIsTargetSquareAttacked);
+                    butterflyQuietHistoryEntry = (short)ScoreHistoryMove(butterflyQuietHistoryEntry, -rawHistoryMalus);
 
                     if (!isRoot)
                     {
                         // 🔍 Continuation history penalty / malus
-                        ref var continuationHistoryEntry = ref ContinuationHistoryEntry(visitedMovePiece, visitedMoveTargetSquare, ply - 1);
-                        continuationHistoryEntry = ScoreHistoryMove(continuationHistoryEntry, -rawHistoryMalus);
+                        UpdateContinuationHistory(visitedMovePiece, visitedMoveTargetSquare, ply, -rawHistoryMalus);
                     }
                 }
             }
         }
 
-        var thisPlyKillerMovesBaseIndex = ply * 2;
-        ref var killerMovesBase = ref MemoryMarshal.GetArrayDataReference(_killerMoves);
-        var firstKillerMove = Unsafe.Add(ref killerMovesBase, thisPlyKillerMovesBaseIndex);
+        Debug.Assert((uint)((ply * 2) + 1) < (uint)_killerMoves.Length);
+
+        var thisPlyKillerMoves = _killerMoves.Pointer + (ply * 2);
+        var firstKillerMove = thisPlyKillerMoves[0];
 
         if (move.PromotedPiece() == default && move != firstKillerMove)
         {
             // 🔍 Killer moves
-            if (move != Unsafe.Add(ref killerMovesBase, thisPlyKillerMovesBaseIndex + 1))
+            if (move != thisPlyKillerMoves[1])
             {
-                Unsafe.Add(ref killerMovesBase, thisPlyKillerMovesBaseIndex + 1) = firstKillerMove;
+                thisPlyKillerMoves[1] = firstKillerMove;
             }
 
-            Unsafe.Add(ref killerMovesBase, thisPlyKillerMovesBaseIndex) = move;
+            thisPlyKillerMoves[0] = move;
 
             if (!isRoot && (depth >= Configuration.EngineSettings.CounterMoves_MinDepth || pvNode))
             {
@@ -235,14 +273,16 @@ public sealed partial class Engine
     /// <summary>
     /// Capture history
     /// </summary>
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private void UpdateMoveOrderingHeuristicsOnCaptureBetaCutoff(int depth, ReadOnlySpan<int> visitedMoves, int visitedMovesCounter, int move)
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private unsafe void UpdateMoveOrderingHeuristicsOnCaptureBetaCutoff(int depth, ReadOnlySpan<int> visitedMoves, int visitedMovesCounter, int move)
     {
-        var rawHistoryBonus = HistoryBonus[depth];
-        var rawHistoryMalus = HistoryMalus[depth];
+        Debug.Assert((uint)depth < (uint)SearchTablesPinned.DepthCount);
 
-        ref var captureHistoryEntry = ref CaptureHistoryEntry(move);
-        captureHistoryEntry = ScoreHistoryMove(captureHistoryEntry, rawHistoryBonus);
+        var rawHistoryBonus = SearchTablesPinned.HistoryBonus[depth];
+        var rawHistoryMalus = SearchTablesPinned.HistoryMalus[depth];
+
+        ref var captureHistoryEntry = ref CaptureHistoryEntry(move.Piece(), move.TargetSquare(), move.CapturedPiece());
+        captureHistoryEntry = (short)ScoreHistoryMove(captureHistoryEntry, rawHistoryBonus);
 
         // 🔍 Capture history penalty/malus
         // When a capture fails high, penalize previous visited captures
@@ -254,8 +294,8 @@ public sealed partial class Engine
 
             if (capturedPiece != (int)Piece.None)
             {
-                ref var captureHistoryVisitedMove = ref CaptureHistoryEntry(visitedMove);
-                captureHistoryVisitedMove = ScoreHistoryMove(captureHistoryVisitedMove, -rawHistoryMalus);
+                ref var captureHistoryVisitedMove = ref CaptureHistoryEntry(visitedMove.Piece(), visitedMove.TargetSquare(), capturedPiece);
+                captureHistoryVisitedMove = (short)ScoreHistoryMove(captureHistoryVisitedMove, -rawHistoryMalus);
             }
         }
     }
