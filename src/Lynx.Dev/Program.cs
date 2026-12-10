@@ -1228,11 +1228,6 @@ static void PawnIslands()
     PawnIslandsGenerator.GeneratePawnIslands();
 }
 
-static void PrintKingRing()
-{
-    Console.WriteLine(string.Join("UL,\n", KingRing));
-}
-
 static void ManhattanDistance()
 {
     for (int sq1 = 0; sq1 < 64; ++sq1)

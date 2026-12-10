@@ -485,7 +485,7 @@ public unsafe partial class Position : IDisposable
 
             if (piece == (int)Piece.K || piece == (int)Piece.k)
             {
-                // King (and castling) moves require calculating king buckets twice and recalculating all related parameters, so skipping incremental eval for those cases for now
+                // Skipping incremental eval for King (and castling) moves for now, even if without king buckets they could be made incremental
                 // No need to check for move.IsCastle(), see CastlingMovesAreKingMoves test
                 IsIncrementalEval = false;
 
@@ -725,9 +725,6 @@ public unsafe partial class Position : IDisposable
         Debug.Assert(ZobristTable.MinorHash(this) == _minorHash);
         Debug.Assert(ZobristTable.MajorHash(this) == _majorHash);
         Debug.Assert(Math.Min(MaxPhase, PhaseFromScratch()) == Phase());
-
-        // KingPawn hash assert won't work due to PassedPawnBonusNoEnemiesAheadBonus
-        //Debug.Assert(ZobristTable.PawnKingHash(this) != _kingPawnUniqueIdentifier && WasProduceByAValidMove());
 
         return gameState;
     }
@@ -1583,28 +1580,6 @@ public unsafe partial class Position : IDisposable
         Debug.Assert(!IsSquareAttacked(PieceBitboards[(int)Piece.k - Utils.PieceOffset((int)_side)].GetLS1BIndex(), _side), failureMessage, "Can't capture opponent's king");
 
         Debug.Assert(Math.Min(MaxPhase, PhaseFromScratch()) == Phase(), failureMessage, $"Wrong incremental phase: {Phase()} vs from scratch {Math.Min(MaxPhase, PhaseFromScratch())}");
-    }
-
-    [Conditional("DEBUG")]
-    private void AssertAttackPopulation(ref EvaluationContext evaluationContext)
-    {
-        var attacks = evaluationContext.Attacks;
-
-        Debug.Assert(PieceBitboards[(int)Piece.P].Empty() || attacks[(int)Piece.P].NotEmpty());
-        Debug.Assert(PieceBitboards[(int)Piece.N].Empty() || attacks[(int)Piece.N].NotEmpty());
-        Debug.Assert(PieceBitboards[(int)Piece.B].Empty() || attacks[(int)Piece.B].NotEmpty());
-        Debug.Assert(PieceBitboards[(int)Piece.R].Empty() || attacks[(int)Piece.R].NotEmpty());
-        Debug.Assert(PieceBitboards[(int)Piece.Q].Empty() || attacks[(int)Piece.Q].NotEmpty());
-        Debug.Assert(attacks[(int)Piece.K].NotEmpty());
-        Debug.Assert(evaluationContext.AttacksBySide[(int)Side.White].NotEmpty());
-
-        Debug.Assert(PieceBitboards[(int)Piece.p].Empty() || attacks[(int)Piece.p].NotEmpty());
-        Debug.Assert(PieceBitboards[(int)Piece.n].Empty() || attacks[(int)Piece.n].NotEmpty());
-        Debug.Assert(PieceBitboards[(int)Piece.b].Empty() || attacks[(int)Piece.b].NotEmpty());
-        Debug.Assert(PieceBitboards[(int)Piece.r].Empty() || attacks[(int)Piece.r].NotEmpty());
-        Debug.Assert(PieceBitboards[(int)Piece.q].Empty() || attacks[(int)Piece.q].NotEmpty());
-        Debug.Assert(attacks[(int)Piece.k].NotEmpty());
-        Debug.Assert(evaluationContext.AttacksBySide[(int)Side.Black].NotEmpty());
     }
 
     protected virtual void Dispose(bool disposing)

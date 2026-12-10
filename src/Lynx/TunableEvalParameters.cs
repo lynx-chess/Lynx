@@ -18,12 +18,6 @@ internal static class TunableEvalParameters
         -94, -281, -297, -512, -936, 0,
     ];
 
-    public static readonly short[] GamePhaseByPiece =
-    [
-        0, 1, 1, 2, 4, 0,
-        0, 1, 1, 2, 4, 0,
-    ];
-
     public static readonly short[] MiddleGamePawnTable =
     [
           0,   0,   0,   0,   0,   0,  0,   0,

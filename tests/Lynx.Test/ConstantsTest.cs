@@ -137,7 +137,6 @@ public class ConstantsTest
     [Test]
     public void PowerOfTwo()
     {
-        Assert.True(int.IsPow2(KingPawnHashSize));
         Assert.True(int.IsPow2(PawnCorrHistoryHashSize));
         Assert.True(int.IsPow2(NonPawnCorrHistoryHashSize));
     }
