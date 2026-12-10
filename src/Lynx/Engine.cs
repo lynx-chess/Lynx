@@ -80,8 +80,6 @@ public sealed partial class Engine : IDisposable
         _continuationHistory.Clear();
         _counterMoves.Clear();
 
-        Array.Clear(_pawnEvalTable);
-
         _pawnCorrHistory.Clear();
         _nonPawnCorrHistory.Clear();
         _minorCorrHistory.Clear();

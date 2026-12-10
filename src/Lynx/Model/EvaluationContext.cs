@@ -9,7 +9,7 @@ namespace Lynx.Model;
 
 [NonCopyable]
 [StructLayout(LayoutKind.Sequential)]
-public unsafe ref struct EvaluationContext
+public unsafe readonly ref struct EvaluationContext
 {
     private const int AttacksCount = 12;
     private const int AttacksBySideCount = 2;
@@ -18,9 +18,6 @@ public unsafe ref struct EvaluationContext
 
     public readonly Bitboard* Attacks;
     public readonly Bitboard* AttacksBySide;
-
-    public int WhiteKingRingAttacks;
-    public int BlackKingRingAttacks;
 
     public EvaluationContext(Span<Bitboard> buffer)
     {
@@ -33,25 +30,9 @@ public unsafe ref struct EvaluationContext
         AttacksBySide = Attacks + AttacksCount;
     }
 
-    public void Reset()
+    public readonly void Reset()
     {
         new Span<Bitboard>(Attacks, RequiredBufferSize).Clear();
-
-        WhiteKingRingAttacks = 0;
-        BlackKingRingAttacks = 0;
-    }
-
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public void IncreaseKingRingAttacks(int side, int count)
-    {
-        if (side == (int)Side.White)
-        {
-            WhiteKingRingAttacks += count;
-        }
-        else
-        {
-            BlackKingRingAttacks += count;
-        }
     }
 }
 

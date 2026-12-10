@@ -1,8 +1,6 @@
 ﻿using Lynx.Model;
 using System.Diagnostics;
 using System.Runtime.CompilerServices;
-using System.Runtime.InteropServices;
-using System.Runtime.Intrinsics.X86;
 using System.Text;
 
 namespace Lynx;
@@ -119,20 +117,6 @@ public sealed partial class Engine
         Debug.Assert(index < _captureHistory.Length);
 
         return ref _captureHistory.Pointer[index];
-    }
-
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private unsafe void PrefetchPawnEvalEntry(Position position)
-    {
-        if (Sse.IsSupported)
-        {
-            // _pawnEvalTable is pinned
-#pragma warning disable SCA1020 // Do not use a member of an unmarked generic with a non-copyable type - Unsafe.AsPointer doesn't read the value
-            var pawnEvalTable = (PawnTableElement*)Unsafe.AsPointer(ref MemoryMarshal.GetArrayDataReference(_pawnEvalTable));
-#pragma warning restore SCA1020 // Do not use a member of an unmarked generic with a non-copyable type
-
-            Sse.Prefetch0(pawnEvalTable + (position.KingPawnUniqueIdentifier & Constants.KingPawnHashMask));
-        }
     }
 
     /// <summary>

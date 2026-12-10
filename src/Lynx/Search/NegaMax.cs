@@ -45,7 +45,7 @@ public sealed partial class Engine
                 _id, Configuration.EngineSettings.MaxDepth, position.FEN(Game.HalfMovesWithoutCaptureOrPawnMove));
             }
 #endif
-            return position.StaticEvaluation(Game.HalfMovesWithoutCaptureOrPawnMove, _pawnEvalTable, ref evaluationContext).Score;
+            return position.StaticEvaluation().Score;
         }
 
         _maxDepthReached.Pointer[ply] = ply;
@@ -229,9 +229,12 @@ public sealed partial class Engine
             }
             else
             {
-                (rawStaticEval, phase) = position.StaticEvaluation(Game.HalfMovesWithoutCaptureOrPawnMove, _pawnEvalTable, ref evaluationContext);
+                (rawStaticEval, phase) = position.StaticEvaluation();
                 _tt.SaveStaticEval(position, Game.HalfMovesWithoutCaptureOrPawnMove, rawStaticEval, ttPv);
                 staticEval = CorrectStaticEvaluation(position, rawStaticEval);
+
+                // PSQT-only StaticEvaluation doesn't populate evaluationContext attacks, which move ordering relies on
+                position.CalculateThreats(ref evaluationContext);
             }
 
             stack.StaticEval = staticEval;
@@ -360,13 +363,16 @@ public sealed partial class Engine
         }
         else
         {
-            (rawStaticEval, _) = position.StaticEvaluation(Game.HalfMovesWithoutCaptureOrPawnMove, _pawnEvalTable, ref evaluationContext);
+            rawStaticEval = position.StaticEvaluation().Score;
             staticEval = CorrectStaticEvaluation(position, rawStaticEval);
 
             if (!ttHit)
             {
                 _tt.SaveStaticEval(position, Game.HalfMovesWithoutCaptureOrPawnMove, rawStaticEval, ttPv);
             }
+
+            // PSQT-only StaticEvaluation doesn't populate evaluationContext attacks, which move ordering relies on
+            position.CalculateThreats(ref evaluationContext);
         }
 
         Debug.Assert(depth >= 0, "Assertion failed", "QSearch should have been triggered");
@@ -497,7 +503,6 @@ public sealed partial class Engine
                 : Game.HalfMovesWithoutCaptureOrPawnMove + 1;
 
             _tt.PrefetchTTEntry(position, nextHalfMovesCounter);
-            PrefetchPawnEvalEntry(position);
 
             int singularDepthExtensions = 0;
 
@@ -877,7 +882,7 @@ public sealed partial class Engine
                 _id, Configuration.EngineSettings.MaxDepth, position.FEN(Game.HalfMovesWithoutCaptureOrPawnMove));
             }
 #endif
-            return position.StaticEvaluation(Game.HalfMovesWithoutCaptureOrPawnMove, _pawnEvalTable, ref evaluationContext).Score;
+            return position.StaticEvaluation().Score;
         }
 
         var pvIndex = PVTable.Indexes[ply];
@@ -904,9 +909,18 @@ public sealed partial class Engine
         ShortMove ttBestMove = ttProbeResult.BestMove;
         _maxDepthReached.Pointer[ply] = ply;
 
-        var rawStaticEval = ttHit
-            ? ttProbeResult.StaticEval
-            : position.StaticEvaluation(Game.HalfMovesWithoutCaptureOrPawnMove, _pawnEvalTable, ref evaluationContext).Score;
+        int rawStaticEval;
+        if (ttHit)
+        {
+            rawStaticEval = ttProbeResult.StaticEval;
+        }
+        else
+        {
+            rawStaticEval = position.StaticEvaluation().Score;
+
+            // PSQT-only StaticEvaluation doesn't populate evaluationContext attacks, which move generation and ordering rely on
+            position.CalculateThreats(ref evaluationContext);
+        }
 
         Debug.Assert(rawStaticEval != EvaluationConstants.NoScore, "Assertion failed", "All TT entries should have a static eval");
 

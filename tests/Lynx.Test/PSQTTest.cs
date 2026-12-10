@@ -11,7 +11,7 @@ public class PSQTTest
     [Test]
     public void PackedEvaluation()
     {
-        short[][][] mgFriend =
+        short[][] mgFriend =
         [
             MiddleGamePawnTable,
             MiddleGameKnightTable,
@@ -21,7 +21,7 @@ public class PSQTTest
             MiddleGameKingTable
         ];
 
-        short[][][] egFriend =
+        short[][] egFriend =
         [
             EndGamePawnTable,
             EndGameKnightTable,
@@ -31,66 +31,33 @@ public class PSQTTest
             EndGameKingTable
         ];
 
-        short[][][] mgEnemy =
-        [
-            MiddleGameEnemyPawnTable,
-            MiddleGameEnemyKnightTable,
-            MiddleGameEnemyBishopTable,
-            MiddleGameEnemyRookTable,
-            MiddleGameEnemyQueenTable,
-            MiddleGameEnemyKingTable
-        ];
-
-        short[][][] egEnemy =
-        [
-            EndGameEnemyPawnTable,
-            EndGameEnemyKnightTable,
-            EndGameEnemyBishopTable,
-            EndGameEnemyRookTable,
-            EndGameEnemyQueenTable,
-            EndGameEnemyKingTable
-        ];
-
-        for (int friendBucket = 0; friendBucket < PSQTBucketCount; ++friendBucket)
+        for (int piece = (int)Piece.P; piece <= (int)Piece.k; ++piece)
         {
-            for (int enemyBucket = 0; enemyBucket < PSQTBucketCount; ++enemyBucket)
+            for (int sq = 0; sq < 64; ++sq)
             {
-                for (int piece = (int)Piece.P; piece <= (int)Piece.k; ++piece)
+                int mg, eg;
+
+                if (piece < (int)Piece.p) // white piece
                 {
-                    for (int sq = 0; sq < 64; ++sq)
-                    {
-                        int mg, eg;
+                    mg = MiddleGamePieceValues[piece] + mgFriend[piece][sq];
 
-                        if (piece < (int)Piece.p) // white piece
-                        {
-                            mg =
-                                MiddleGamePieceValues[0][friendBucket][piece] + mgFriend[piece][friendBucket][sq]
-                                + MiddleGamePieceValues[1][enemyBucket][piece] + mgEnemy[piece][enemyBucket][sq];
-
-                            eg =
-                                EndGamePieceValues[0][friendBucket][piece] + egFriend[piece][friendBucket][sq]
-                                + EndGamePieceValues[1][enemyBucket][piece] + egEnemy[piece][enemyBucket][sq];
-                        }
-                        else // black piece
-                        {
-                            int basePiece = piece - 6;
-                            // Mirror square and subtract (equivalent to adding the pre-negated table)
-                            var mirror = sq ^ 56;
-
-                            mg =
-                                MiddleGamePieceValues[0][friendBucket][piece] - mgFriend[basePiece][friendBucket][mirror]
-                                + MiddleGamePieceValues[1][enemyBucket][piece] - mgEnemy[basePiece][enemyBucket][mirror];
-
-                            eg =
-                                EndGamePieceValues[0][friendBucket][piece] - egFriend[basePiece][friendBucket][mirror]
-                                + EndGamePieceValues[1][enemyBucket][piece] - egEnemy[basePiece][enemyBucket][mirror];
-                        }
-
-                        var packed = PSQT(friendBucket, enemyBucket, piece, sq);
-                        Assert.AreEqual(mg, Utils.UnpackMG(packed), $"MG mismatch piece {piece} sq {sq} fb {friendBucket} eb {enemyBucket}");
-                        Assert.AreEqual(eg, Utils.UnpackEG(packed), $"EG mismatch piece {piece} sq {sq} fb {friendBucket} eb {enemyBucket}");
-                    }
+                    eg = EndGamePieceValues[piece] + egFriend[piece][sq];
                 }
+                else // black piece
+                {
+                    int basePiece = piece - 6;
+                    // Mirror square and subtract (equivalent to adding the pre-negated table)
+                    var mirror = sq ^ 56;
+
+                    mg = MiddleGamePieceValues[piece] - mgFriend[basePiece][mirror];
+
+                    eg =
+                        EndGamePieceValues[piece] - egFriend[basePiece][mirror];
+                }
+
+                var packed = PSQT(piece, sq);
+                Assert.AreEqual(mg, Utils.UnpackMG(packed), $"MG mismatch piece {piece} sq {sq}");
+                Assert.AreEqual(eg, Utils.UnpackEG(packed), $"EG mismatch piece {piece} sq {sq}");
             }
         }
     }

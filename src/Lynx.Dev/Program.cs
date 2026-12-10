@@ -1144,8 +1144,8 @@ static void UnmakeMove()
 
 static void PieceSquareTables()
 {
-    short[] middleGamePawnTableBlack = [.. MiddleGamePawnTable.Select((_, index) => (short)-MiddleGamePawnTable[0][index ^ 56])];
-    short[] endGamePawnTableBlack = [.. EndGamePawnTable.Select((_, index) => (short)-EndGamePawnTable[0][index ^ 56])];
+    short[] middleGamePawnTableBlack = [.. MiddleGamePawnTable.Select((_, index) => (short)-MiddleGamePawnTable[index ^ 56])];
+    short[] endGamePawnTableBlack = [.. EndGamePawnTable.Select((_, index) => (short)-EndGamePawnTable[index ^ 56])];
 
     PrintBitboard(MiddleGamePawnTable);
     PrintBitboard(middleGamePawnTableBlack);
@@ -1226,11 +1226,6 @@ static void DarkLightSquares()
 static void PawnIslands()
 {
     PawnIslandsGenerator.GeneratePawnIslands();
-}
-
-static void PrintKingRing()
-{
-    Console.WriteLine(string.Join("UL,\n", KingRing));
 }
 
 static void ManhattanDistance()
