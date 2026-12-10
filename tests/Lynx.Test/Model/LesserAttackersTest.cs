@@ -299,9 +299,9 @@ public unsafe class LesserAttackersTest : BaseTest
     }
 
     /// <summary>
-    /// <see cref="NegaMax"/> uses either <see cref="Position.StaticEvaluation(int, PawnTableElement[], ref EvaluationContext)"/> or
-    /// <see cref="Position.CalculateThreats(ref EvaluationContext)"/> to get the attacks depending on the node, and <see cref="MovePicker"/> relies on both of them
-    /// producing the same attacks by piece, and those adding up to the attacks by side.
+    /// <see cref="NegaMax"/> gets the attacks from <see cref="Position.CalculateThreats(ref EvaluationContext)"/>, whether the static eval
+    /// comes from <see cref="Position.StaticEvaluation()"/> or from the TT (PSQT-only <see cref="Position.StaticEvaluation()"/> doesn't populate them),
+    /// and <see cref="MovePicker"/> relies on both paths producing the same attacks by piece, and those adding up to the attacks by side.
     /// </summary>
     [TestCaseSource(nameof(_fens))]
     public void AttacksByPiece_AreTheSameInBothPathsAndAddUpToAttacksBySide(string fen)
@@ -333,7 +333,9 @@ public unsafe class LesserAttackersTest : BaseTest
 
         if (useStaticEvaluation)
         {
+            // Same as NegaMax when there's no TT static eval
             position.StaticEvaluation();
+            position.CalculateThreats(ref evaluationContext);
         }
         else
         {

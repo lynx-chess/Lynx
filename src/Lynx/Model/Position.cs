@@ -515,14 +515,16 @@ public unsafe partial class Position : IDisposable
         var capturedPiece = (int)Piece.None;
         var capturedSquare = (int)BoardSquare.noSquare;
 
-        // No need to check for castling if it's incremental eval
         switch (move.SpecialMoveFlag())
         {
             case SpecialMoveType.None:
                 {
                     capturedPiece = move.CapturedPiece();
+
                     if (capturedPiece != (int)Piece.None)
                     {
+                        Debug.Assert((uint)capturedPiece < PieceBitboardsLength);
+
                         capturedSquare = targetSquare;
 
                         PieceBitboards[capturedPiece].PopBit(capturedSquare);
@@ -549,17 +551,13 @@ public unsafe partial class Position : IDisposable
                                 _majorHash ^= capturedPieceHash;
                             }
                         }
-
-                        IncrementalEvalAccumulator -= PSQT(capturedPiece, capturedSquare);
-
-                        IncrementalPhaseAccumulator -= TunableEvalParameters.GamePhaseByPiece[capturedPiece];
                     }
 
                     break;
                 }
             case SpecialMoveType.DoublePawnPush:
                 {
-                    var pawnPush = +8 - (oldSide * 16);
+                    var pawnPush = Utils.PawhPushSquare(oldSide);
                     var enPassantSquare = sourceSquare + pawnPush;
                     Utils.Assert(Constants.EnPassantCaptureSquares.Length > enPassantSquare && Constants.EnPassantCaptureSquares[enPassantSquare] != 0, $"Unexpected en passant square : {(BoardSquare)enPassantSquare}");
 
@@ -570,13 +568,46 @@ public unsafe partial class Position : IDisposable
                 }
             case SpecialMoveType.ShortCastle:
                 {
-                    var rookSourceSquare = Utils.ShortCastleRookSourceSquare(oldSide);
+                    var rookSourceSquare = Configuration.EngineSettings.IsChess960
+                        ? targetSquare
+                        : Utils.ShortCastleRookSourceSquare(oldSide);
                     var rookTargetSquare = Utils.ShortCastleRookTargetSquare(oldSide);
                     var rookIndex = (int)Piece.R + offset;
 
                     PieceBitboards[rookIndex].PopBit(rookSourceSquare);
-                    OccupancyBitboards[oldSide].PopBit(rookSourceSquare);
-                    Board[rookSourceSquare] = (int)Piece.None;
+
+                    var kingTargetSquare = Utils.KingShortCastleSquare(oldSide);
+
+                    if (Configuration.EngineSettings.IsChess960)
+                    {
+                        // In DFRC castling moves are encoded as KxR, so the target square in the move isn't really the king target square
+                        // We need to revert the incorrect changes + apply the right ones
+                        // This could be avoided by adding a branch above for all moves and set the right target square for DFRC
+                        // But that hurts performance, see https://github.com/lynx-chess/Lynx/pull/2043
+                        PieceBitboards[newPiece].PopBit(targetSquare);
+                        OccupancyBitboards[oldSide].PopBit(targetSquare);
+                        Board[targetSquare] = (int)Piece.None;
+                        var hashToRevert = ZobristTable.PieceHash(targetSquare, newPiece);
+
+                        PieceBitboards[newPiece].SetBit(kingTargetSquare);
+                        OccupancyBitboards[oldSide].SetBit(kingTargetSquare);
+                        Board[kingTargetSquare] = newPiece;
+                        var hashToApply = ZobristTable.PieceHash(kingTargetSquare, newPiece);
+
+                        var hashFix = hashToRevert ^ hashToApply;
+
+                        _uniqueIdentifier ^= hashFix;
+                        NonPawnHash[oldSide] ^= hashFix;
+                        _kingPawnUniqueIdentifier ^= hashFix;
+                    }
+
+                    // In DFRC the square where the rook was could be occupied by the king after castling
+                    // This guard could maybe be removed if we ever move the Sets after the switch, same as we did in Unmake
+                    if (rookSourceSquare != kingTargetSquare)
+                    {
+                        OccupancyBitboards[oldSide].PopBit(rookSourceSquare);
+                        Board[rookSourceSquare] = (int)Piece.None;
+                    }
 
                     PieceBitboards[rookIndex].SetBit(rookTargetSquare);
                     OccupancyBitboards[oldSide].SetBit(rookTargetSquare);
@@ -587,21 +618,52 @@ public unsafe partial class Position : IDisposable
 
                     _uniqueIdentifier ^= hashChange;
                     NonPawnHash[oldSide] ^= hashChange;
-
-                    IncrementalEvalAccumulator -= PSQT(rookIndex, rookSourceSquare);
-                    IncrementalEvalAccumulator += PSQT(rookIndex, rookTargetSquare);
+                    _majorHash ^= hashChange;
 
                     break;
                 }
             case SpecialMoveType.LongCastle:
                 {
-                    var rookSourceSquare = Utils.LongCastleRookSourceSquare(oldSide);
+                    var rookSourceSquare = Configuration.EngineSettings.IsChess960
+                        ? targetSquare
+                        : Utils.LongCastleRookSourceSquare(oldSide);
                     var rookTargetSquare = Utils.LongCastleRookTargetSquare(oldSide);
                     var rookIndex = (int)Piece.R + offset;
 
                     PieceBitboards[rookIndex].PopBit(rookSourceSquare);
-                    OccupancyBitboards[oldSide].PopBit(rookSourceSquare);
-                    Board[rookSourceSquare] = (int)Piece.None;
+
+                    var kingTargetSquare = Utils.KingLongCastleSquare(oldSide);
+
+                    if (Configuration.EngineSettings.IsChess960)
+                    {
+                        // In DFRC castling moves are encoded as KxR, so the target square in the move isn't really the king target square
+                        // We need to revert the incorrect changes + apply the right ones
+                        // This could be avoided by adding a branch above for all moves and set the right target square for DFRC
+                        // But that hurts performance, see https://github.com/lynx-chess/Lynx/pull/2043
+                        PieceBitboards[newPiece].PopBit(targetSquare);
+                        OccupancyBitboards[oldSide].PopBit(targetSquare);
+                        Board[targetSquare] = (int)Piece.None;
+                        var hashToRevert = ZobristTable.PieceHash(targetSquare, newPiece);
+
+                        PieceBitboards[newPiece].SetBit(kingTargetSquare);
+                        OccupancyBitboards[oldSide].SetBit(kingTargetSquare);
+                        Board[kingTargetSquare] = newPiece;
+                        var hashToApply = ZobristTable.PieceHash(kingTargetSquare, newPiece);
+
+                        var hashFix = hashToRevert ^ hashToApply;
+
+                        _uniqueIdentifier ^= hashFix;
+                        NonPawnHash[oldSide] ^= hashFix;
+                        _kingPawnUniqueIdentifier ^= hashFix;
+                    }
+
+                    // In DFRC the square where the rook was could be occupied by the king after castling
+                    // This guard could maybe be removed if we ever move the Sets after the switch, same as we did in Unmake
+                    if (rookSourceSquare != kingTargetSquare)
+                    {
+                        OccupancyBitboards[oldSide].PopBit(rookSourceSquare);
+                        Board[rookSourceSquare] = (int)Piece.None;
+                    }
 
                     PieceBitboards[rookIndex].SetBit(rookTargetSquare);
                     OccupancyBitboards[oldSide].SetBit(rookTargetSquare);
@@ -612,9 +674,7 @@ public unsafe partial class Position : IDisposable
 
                     _uniqueIdentifier ^= hashChange;
                     NonPawnHash[oldSide] ^= hashChange;
-
-                    IncrementalEvalAccumulator -= PSQT(rookIndex, rookSourceSquare);
-                    IncrementalEvalAccumulator += PSQT(rookIndex, rookTargetSquare);
+                    _majorHash ^= hashChange;
 
                     break;
                 }
@@ -634,9 +694,6 @@ public unsafe partial class Position : IDisposable
                     _uniqueIdentifier ^= capturedPawnHash;
                     _kingPawnUniqueIdentifier ^= capturedPawnHash;
 
-                    IncrementalEvalAccumulator -= PSQT(capturedPiece, capturedSquare);
-
-                    //IncrementalPhaseAccumulator -= GamePhaseByPiece[capturedPiece];
                     break;
                 }
         }
