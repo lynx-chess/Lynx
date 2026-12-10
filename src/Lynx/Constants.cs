@@ -636,12 +636,6 @@ public static class Constants
         [14, 13, 12, 11, 10, 9, 8, 7, 13, 12, 11, 10, 9, 8, 7, 6, 12, 11, 10, 9, 8, 7, 6, 5, 11, 10, 9, 8, 7, 6, 5, 4, 10, 9, 8, 7, 6, 5, 4, 3, 9, 8, 7, 6, 5, 4, 3, 2, 8, 7, 6, 5, 4, 3, 2, 1, 7, 6, 5, 4, 3, 2, 1, 0, ],
     ];
 
-    /// <summary>
-    /// 262_144 * Marshal.SizeOf<PawnTableElement>() / 1024 = 4MB
-    /// </summary>
-    public const int KingPawnHashSize = 262_144;
-    public const int KingPawnHashMask = KingPawnHashSize - 1;
-
     public const int PawnCorrHistoryHashSize = 16_384;
     public const int PawnCorrHistoryHashMask = PawnCorrHistoryHashSize - 1;
 

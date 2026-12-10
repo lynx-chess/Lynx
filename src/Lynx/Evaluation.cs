@@ -27,6 +27,8 @@ public unsafe partial class Position
             IncrementalEvalAccumulator = 0;
             IncrementalPhaseAccumulator = 0;
 
+            ref var phaseByPiece = ref MemoryMarshal.GetReference(GamePhaseByPiece);
+
             for (int pieceIndex = (int)Piece.P; pieceIndex <= (int)Piece.k; ++pieceIndex)
             {
                 // Bitboard copy that we 'empty'
@@ -38,7 +40,7 @@ public unsafe partial class Position
 
                     IncrementalEvalAccumulator += PSQT(pieceIndex, pieceSquareIndex);
 
-                    IncrementalPhaseAccumulator += TunableEvalParameters.GamePhaseByPiece[pieceIndex];
+                    IncrementalPhaseAccumulator += Unsafe.Add(ref phaseByPiece, pieceIndex);
                 }
             }
 
@@ -70,18 +72,13 @@ public unsafe partial class Position
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public int Phase()
     {
-        int gamePhase =
-             ((PieceBitboards[(int)Piece.N] | PieceBitboards[(int)Piece.n]).CountBits() * TunableEvalParameters.GamePhaseByPiece[(int)Piece.N])
-            + ((PieceBitboards[(int)Piece.B] | PieceBitboards[(int)Piece.b]).CountBits() * TunableEvalParameters.GamePhaseByPiece[(int)Piece.B])
-            + ((PieceBitboards[(int)Piece.R] | PieceBitboards[(int)Piece.r]).CountBits() * TunableEvalParameters.GamePhaseByPiece[(int)Piece.R])
-            + ((PieceBitboards[(int)Piece.Q] | PieceBitboards[(int)Piece.q]).CountBits() * TunableEvalParameters.GamePhaseByPiece[(int)Piece.Q]);
+        var gamePhase = IsIncrementalEval
+            ? IncrementalPhaseAccumulator
+            : PhaseFromScratch();
 
-        if (gamePhase > MaxPhase)    // Early promotions
-        {
-            gamePhase = MaxPhase;
-        }
-
-        return gamePhase;
+        return (gamePhase > MaxPhase)    // Early promotions
+            ? MaxPhase
+            : gamePhase;
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]

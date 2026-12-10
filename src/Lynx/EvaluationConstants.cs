@@ -1,7 +1,5 @@
 ﻿#pragma warning disable IDE1006 // Naming Styles
 
-using Lynx.Model;
-
 namespace Lynx;
 
 public static class EvaluationConstants
@@ -32,15 +30,13 @@ public static class EvaluationConstants
     public static readonly int[] HistoryBonus = new int[Configuration.EngineSettings.MaxDepth + Constants.ArrayDepthMargin];
     public static readonly int[] HistoryMalus = new int[Configuration.EngineSettings.MaxDepth + Constants.ArrayDepthMargin];
 
-    public static readonly Bitboard[] KingRing = new Bitboard[64];
-
     public const int LMRScaleFactor = 100;
 
     public const int CorrectionHistoryScale = 256;
 
     public const int CorrHistScaleFactor = 100;
 
-    static unsafe EvaluationConstants()
+    static EvaluationConstants()
     {
         var quietReductions = LMRReductions[0] = new int[Configuration.EngineSettings.MaxDepth + Constants.ArrayDepthMargin][];
         var noisyReductions = LMRReductions[1] = new int[Configuration.EngineSettings.MaxDepth + Constants.ArrayDepthMargin][];
@@ -74,22 +70,6 @@ public static class EvaluationConstants
                 Configuration.EngineSettings.History_Malus_Constant
                 + (Configuration.EngineSettings.History_Malus_Linear * clampedDepth)
                 + (Configuration.EngineSettings.History_Malus_Quadratic * clampedDepth * clampedDepth));
-        }
-
-        for (int square = 0; square < 64; ++square)
-        {
-            KingRing[square] = Attacks.KingAttacks[square];
-
-            var rank = Constants.Rank(square);
-
-            if (rank == 0)
-            {
-                KingRing[square] |= KingRing[square].ShiftUp();
-            }
-            else if (rank == 7)
-            {
-                KingRing[square] |= KingRing[square].ShiftDown();
-            }
         }
     }
 

@@ -341,7 +341,7 @@ public class EvaluationConstantsTest
     [Test]
     public void GamePhaseByPiece_ForPawns_ShouldBeZero()
     {
-        Assert.Zero(TunableEvalParameters.GamePhaseByPiece[(int)Piece.P]);
-        Assert.Zero(TunableEvalParameters.GamePhaseByPiece[(int)Piece.p]);
+        Assert.Zero(GamePhaseByPiece[(int)Piece.P]);
+        Assert.Zero(GamePhaseByPiece[(int)Piece.p]);
     }
 }
