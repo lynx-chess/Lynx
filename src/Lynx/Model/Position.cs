@@ -182,6 +182,33 @@ public unsafe partial class Position : IDisposable
         ResetTo(position);
     }
 
+    /// <summary>
+    /// Approximation of <see cref="UniqueIdentifier"/> after <paramref name="move"/> is made.
+    /// Exact other than for castling moves, changes in castling rights, double pawn pushes and en passant
+    /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public ulong NextUniqueIdentifier(Move move)
+    {
+        var piece = move.Piece();
+        var promotedPiece = move.PromotedPiece();
+        var newPiece = promotedPiece != default ? promotedPiece : piece;
+        var targetSquare = move.TargetSquare();
+        var capturedPiece = move.CapturedPiece();
+
+        var key = _uniqueIdentifier
+            ^ ZobristTable.SideHash()
+            ^ ZobristTable.PieceHash(move.SourceSquare(), piece)
+            ^ ZobristTable.PieceHash(targetSquare, newPiece)
+            ^ ZobristTable.EnPassantHash((int)_enPassant);
+
+        if (capturedPiece != (int)Piece.None)
+        {
+            key ^= ZobristTable.PieceHash(targetSquare, capturedPiece);
+        }
+
+        return key;
+    }
+
     public ParseFENResult PopulateFrom(ReadOnlySpan<char> fen)
     {
         var parsedFEN = FENParser.ParseFEN(fen,
