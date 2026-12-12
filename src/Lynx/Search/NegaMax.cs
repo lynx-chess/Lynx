@@ -488,7 +488,6 @@ public sealed partial class Engine
                 ? 0
                 : Game.HalfMovesWithoutCaptureOrPawnMove + 1;
 
-            // Prefetch before making the move, with an approximated key (Lizard's HashAfter)
             _tt.PrefetchTTEntry(position.NextUniqueIdentifier(move), nextHalfMovesCounter);
 
             var gameState = position.MakeMove(move);

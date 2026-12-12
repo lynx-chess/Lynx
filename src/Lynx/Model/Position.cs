@@ -184,7 +184,8 @@ public unsafe partial class Position : IDisposable
 
     /// <summary>
     /// Approximation of <see cref="UniqueIdentifier"/> after <paramref name="move"/> is made.
-    /// Exact other than for castling moves, changes in castling rights, double pawn pushes and en passant
+    /// Exact other than for castling moves, changes in castling rights, double pawn pushes and en passant.
+    /// Inspired by Lizard
     /// </summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public ulong NextUniqueIdentifier(Move move)
