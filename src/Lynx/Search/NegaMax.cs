@@ -484,6 +484,12 @@ public sealed partial class Engine
                 }
             }
 
+            var nextHalfMovesCounter = (isCapture || piece == (int)Piece.P || piece == (int)Piece.p)
+                ? 0
+                : Game.HalfMovesWithoutCaptureOrPawnMove + 1;
+
+            _tt.PrefetchTTEntry(position.NextUniqueIdentifier(move), nextHalfMovesCounter);
+
             var gameState = position.MakeMove(move);
 
             if (!position.WasProduceByAValidMove())
@@ -492,11 +498,6 @@ public sealed partial class Engine
                 continue;
             }
 
-            var nextHalfMovesCounter = (isCapture || piece == (int)Piece.P || piece == (int)Piece.p)
-                ? 0
-                : Game.HalfMovesWithoutCaptureOrPawnMove + 1;
-
-            _tt.PrefetchTTEntry(position, nextHalfMovesCounter);
             PrefetchPawnEvalEntry(position);
 
             int singularDepthExtensions = 0;
