@@ -320,6 +320,12 @@ public sealed class EngineSettings
     public int NMP_DepthDivisor { get; set; } = 5;
 
     [SPSA<int>(enabled: false)]
+    public int NMP_NearMissReduction_MinDepth { get; set; } = 2;
+
+    [SPSA<int>(0, 120, 12)]
+    public int NMP_NearMissReduction_Margin { get; set; } = 60;
+
+    [SPSA<int>(enabled: false)]
     public int AspirationWindow_Base { get; set; } = 9;
 
     [SPSA<double>(1, 3, 0.1)]

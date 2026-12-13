@@ -355,6 +355,12 @@ public sealed partial class Engine
                             return beta;
                         }
                     }
+
+                    // 🔍 NMP near miss reduction: if the position is almost good enough to be pruned, we can reduce the search depth. Idea from Potential
+                    if (nmpScore >= beta - Configuration.EngineSettings.NMP_NearMissReduction_Margin && depth >= Configuration.EngineSettings.NMP_NearMissReduction_MinDepth)
+                    {
+                        --depthExtension;
+                    }
                 }
             }
         }
@@ -513,7 +519,7 @@ public sealed partial class Engine
                 && Math.Abs(ttEntry.Score) < EvaluationConstants.PositiveCheckmateDetectionLimit
                 && ttEntry.NodeType != NodeType.Alpha
                 && ply < 3 * depth      // Preventing search explosions
-                // Guarding against TT score values close to checkmate scores (caused by aspiration windows limits), which can cause false mate reporting (very high/low mate values)
+                                        // Guarding against TT score values close to checkmate scores (caused by aspiration windows limits), which can cause false mate reporting (very high/low mate values)
                 && ttEntry.Score > EvaluationConstants.NegativeCheckmateDetectionLimit + Configuration.EngineSettings.SE_TTScore_Margin)
             {
                 position.UnmakeMove(move, gameState);
