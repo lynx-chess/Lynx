@@ -10,6 +10,17 @@ namespace Lynx;
 
 public sealed partial class Engine
 {
+    private readonly struct PvNode;
+    private readonly struct NonPvNode;
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private int NegaMax(CancellationToken cancellationToken, int depth, int ply, int alpha, int beta, bool cutnode)
+    {
+        return beta - alpha > 1
+            ? NegaMax<PvNode>(cancellationToken, depth, ply, alpha, beta, cutnode)
+            : NegaMax<NonPvNode>(cancellationToken, depth, ply, alpha, beta, cutnode);
+    }
+
     /// <summary>
     /// NegaMax algorithm implementation using alpha-beta pruning and quiescence search
     /// </summary>
@@ -20,8 +31,9 @@ public sealed partial class Engine
     /// Best score Side's to move's opponent can achieve, assuming best play by Side to move.
     /// </param>
     [SkipLocalsInit]
-    private unsafe int NegaMax(CancellationToken cancellationToken, int depth, int ply, int alpha, int beta, bool cutnode,
+    private unsafe int NegaMax<TNode>(CancellationToken cancellationToken, int depth, int ply, int alpha, int beta, bool cutnode,
         bool parentWasNullMove = false, bool isVerifyingSE = false)
+        where TNode : struct    // JIT compiles one specialized copy per struct type, so typeof(TNode) == typeof(PvNode) is a constant in each of them
     {
         var position = Game.CurrentPosition;
 
@@ -57,7 +69,13 @@ public sealed partial class Engine
         _pVTable.Pointer[pvIndex] = _defaultMove;   // Nulling the first value before any returns
 
         bool isRoot = ply == 0;
-        bool pvNode = beta - alpha > 1;
+
+        // If typeof(TNode) == typeof(PvNode) was written inline everywhere (instead of having a local variable),
+        // dead branches in each specialization would be dropped earlier and wouldn't count towards JIT's tracked locals limit.
+        // Probs not measurable though
+        bool pvNode = typeof(TNode) == typeof(PvNode);
+        Debug.Assert(pvNode == (beta - alpha > 1));
+
         int depthExtension = 0;
 
         TTProbeResult ttEntry;
@@ -336,7 +354,7 @@ public sealed partial class Engine
                     stack.Move = MoveExtensions.NullMove;
                     var previousNullMovePointer = Game.AddNullMoveToPositionHashHistory(position.UniqueIdentifier);
 
-                    var nmpScore = -NegaMax(cancellationToken, depth - 1 - nmpReduction, ply + 1, -beta, -beta + 1, !cutnode, parentWasNullMove: true);
+                    var nmpScore = -NegaMax<NonPvNode>(cancellationToken, depth - 1 - nmpReduction, ply + 1, -beta, -beta + 1, !cutnode, parentWasNullMove: true);
 
                     Game.RemoveNullMoveFromPositionHashHistory(previousNullMovePointer);
                     position.UnMakeNullMove(gameState);
@@ -529,7 +547,7 @@ public sealed partial class Engine
 
                 Debug.Assert(singularBeta > EvaluationConstants.NegativeCheckmateDetectionLimit);
 
-                var singularScore = NegaMax(cancellationToken, verificationDepth, ply, singularBeta - 1, singularBeta, cutnode, isVerifyingSE: true);
+                var singularScore = NegaMax<NonPvNode>(cancellationToken, verificationDepth, ply, singularBeta - 1, singularBeta, cutnode, isVerifyingSE: true);
 
                 // Singular extension
                 if (singularScore < singularBeta)
@@ -696,7 +714,7 @@ public sealed partial class Engine
                     var reducedDepth = newDepth - reduction;
 
                     // Search with reduced depth and zero window
-                    score = -NegaMax(cancellationToken, reducedDepth, ply + 1, -alpha - 1, -alpha, cutnode: true);
+                    score = -NegaMax<NonPvNode>(cancellationToken, reducedDepth, ply + 1, -alpha - 1, -alpha, cutnode: true);
 
                     // 🔍 Principal Variation Search (PVS)
                     if (score > alpha && newDepth > reducedDepth)
@@ -720,7 +738,7 @@ public sealed partial class Engine
                         if (newDepth > reducedDepth)
                         {
                             // Search with full depth but narrowed score bandwidth (zero-window search)
-                            score = -NegaMax(cancellationToken, newDepth, ply + 1, -alpha - 1, -alpha, !cutnode);
+                            score = -NegaMax<NonPvNode>(cancellationToken, newDepth, ply + 1, -alpha - 1, -alpha, !cutnode);
                         }
 
                         // 🔍 Post-LMR continuation history update
