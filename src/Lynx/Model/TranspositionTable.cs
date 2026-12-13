@@ -52,7 +52,17 @@ public unsafe readonly struct TranspositionTable
         {
             try
             {
-                _nativeMemoryPointer = (byte*)NativeMemory.AlignedAlloc(Alignment + totalSizeBytes, Alignment);
+                if (OperatingSystem.IsLinux() && totalSizeBytes >= HugePages.Size)
+                {
+                    _nativeMemoryPointer = (byte*)NativeMemory.AlignedAlloc(Alignment + totalSizeBytes, HugePages.Size);
+
+                    HugePages.AdviseHugePages(_nativeMemoryPointer, Alignment + totalSizeBytes);
+                }
+                else
+                {
+                    _nativeMemoryPointer = (byte*)NativeMemory.AlignedAlloc(Alignment + totalSizeBytes, Alignment);
+                }
+
                 _age = (int*)_nativeMemoryPointer;
                 _buckets = (TranspositionTableBucket*)(_nativeMemoryPointer + Alignment);
 
