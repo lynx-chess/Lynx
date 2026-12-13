@@ -698,17 +698,18 @@ public static unsafe class MoveGenerator
         Debug.Assert(position.Side != Side.Both);
 
         var offset = Utils.PieceOffset((int)position.Side);
+        var kingSquare = position.PieceBitboards[(int)Piece.K + offset].GetLS1BIndex();
 
 #if DEBUG
         try
         {
 #endif
-            return IsAnyPawnMoveValid(position, offset)
+            return IsAnyPawnMoveValid(position, offset, kingSquare)
                 || IsAnyKingMoveValid((int)Piece.K + offset, position, oppositeSideAttacks)
-                || IsAnyPieceMoveValid((int)Piece.Q + offset, position)
-                || IsAnyPieceMoveValid((int)Piece.B + offset, position)
-                || IsAnyPieceMoveValid((int)Piece.N + offset, position)
-                || IsAnyPieceMoveValid((int)Piece.R + offset, position)
+                || IsAnyPieceMoveValid((int)Piece.Q + offset, position, kingSquare)
+                || IsAnyPieceMoveValid((int)Piece.B + offset, position, kingSquare)
+                || IsAnyPieceMoveValid((int)Piece.N + offset, position, kingSquare)
+                || IsAnyPieceMoveValid((int)Piece.R + offset, position, kingSquare)
                 || IsAnyCastlingMoveValid(position, oppositeSideAttacks);
 #if DEBUG
         }
@@ -721,7 +722,7 @@ public static unsafe class MoveGenerator
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private static bool IsAnyPawnMoveValid(Position position, int offset)
+    private static bool IsAnyPawnMoveValid(Position position, int offset, int kingSquare)
     {
         var piece = (int)Piece.P + offset;
         var pawnPush = Utils.PawhPushSquare((int)position.Side);
@@ -743,33 +744,22 @@ public static unsafe class MoveGenerator
             var singlePushSquare = sourceSquare + pawnPush;
             if (!occupancy.GetBit(singlePushSquare))
             {
-                // Single pawn push
-                var singlePawnPush = MoveExtensions.Encode(sourceSquare, singlePushSquare, piece);
+                // Single pawn push, including promotions
+                if (MoveLeavesKingSafe(position, sourceSquare, singlePushSquare, kingSquare))
+                {
+                    return true;
+                }
 
                 var targetRank = singlePushSquare >> 3;
-                if (targetRank == 0 || targetRank == 7)  // Promotion
+                if (targetRank != 0 && targetRank != 7)  // Not a promotion
                 {
-                    // If any of the promotions isn't valid, it means that the pawn move unveils a discovered check, or that the promoted piece doesn't stop an existing check in the 8th rank
-                    // Therefore none of the other promotions will be valid either
-                    if (IsValidMove(position, MoveExtensions.EncodePromotionFromPawnMove(singlePawnPush, promotedPiece: (int)Piece.Q + offset)))
-                    {
-                        return true;
-                    }
-                }
-                else
-                {
-                    if (IsValidMove(position, singlePawnPush))
-                    {
-                        return true;
-                    }
-
                     // Double pawn push
                     // Inside of the if because singlePush square cannot be occupied either
                     var doublePushSquare = singlePushSquare + pawnPush;
                     if (!occupancy.GetBit(doublePushSquare)
                         && (sourceRank == 1         // position.Side == Side.Black is always true, otherwise targetRank would be 0
                             || sourceRank == 6)     // position.Side == Side.White is always true, otherwise targetRank would be 7
-                        && IsValidMove(position, MoveExtensions.EncodeDoublePawnPush(sourceSquare, doublePushSquare, piece)))
+                        && MoveLeavesKingSafe(position, sourceSquare, doublePushSquare, kingSquare))
                     {
                         return true;
                     }
@@ -786,26 +776,13 @@ public static unsafe class MoveGenerator
                 return true;
             }
 
-            // Captures
+            // Captures, including promotions with captures
             var attackedSquares = attacks & oppositeSidePieces;
             while (attackedSquares.NotEmpty())
             {
                 attackedSquares = attackedSquares.WithoutLS1B(out int targetSquare);
-                var capturedPiece = position.Board[targetSquare];
 
-                var pawnCapture = MoveExtensions.EncodeCapture(sourceSquare, targetSquare, piece, capturedPiece);
-
-                var targetRank = targetSquare >> 3;
-                if (targetRank == 0 || targetRank == 7)  // Capture with promotion
-                {
-                    // If any of the promotions that capture the same piece isn't valid, it means that the pawn move unveils a discovered check, or that the capture doesn't stop an existing check in the 8th rank
-                    // Therefore none of the other promotions capturing the same piece will be valid either
-                    if (IsValidMove(position, MoveExtensions.EncodePromotionFromPawnMove(pawnCapture, promotedPiece: (int)Piece.Q + offset)))
-                    {
-                        return true;
-                    }
-                }
-                else if (IsValidMove(position, pawnCapture))
+                if (MoveLeavesKingSafe(position, sourceSquare, targetSquare, kingSquare))
                 {
                     return true;
                 }
@@ -871,12 +848,14 @@ public static unsafe class MoveGenerator
         return false;
     }
 
-    /// <summary>
-    /// Also valid for Kings, but less performant than <see cref="IsAnyKingMoveValid(int, Position)"/>
-    /// </summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private static bool IsAnyPieceMoveValid(int piece, Position position)
+    private static bool IsAnyPieceMoveValid(int piece, Position position, int kingSquare)
     {
+        Debug.Assert(piece != (int)Piece.K);
+        Debug.Assert(piece != (int)Piece.k);
+        Debug.Assert(piece != (int)Piece.P);
+        Debug.Assert(piece != (int)Piece.p);
+
         var bitboard = position.PieceBitboards[piece];
 
         var occupancy = position.OccupancyBitboards[(int)Side.Both];
@@ -895,7 +874,7 @@ public static unsafe class MoveGenerator
 
                 Debug.Assert(occupancy.GetBit(targetSquare) == (position.Board[targetSquare] != (int)Piece.None));
 
-                if (IsValidMove(position, MoveExtensions.Encode(sourceSquare, targetSquare, piece, capturedPiece: position.Board[targetSquare])))
+                if (MoveLeavesKingSafe(position, sourceSquare, targetSquare, kingSquare))
                 {
                     return true;
                 }
@@ -905,6 +884,9 @@ public static unsafe class MoveGenerator
         return false;
     }
 
+    /// <summary>
+    /// Castling moves not included
+    /// </summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private static bool IsAnyKingMoveValid(int piece, Position position, Bitboard oppositeSideAttacks)
     {
@@ -923,13 +905,45 @@ public static unsafe class MoveGenerator
 
             Debug.Assert(occupancy.GetBit(targetSquare) == (position.Board[targetSquare] != (int)Piece.None));
 
-            if (IsValidMove(position, MoveExtensions.Encode(sourceSquare, targetSquare, piece, capturedPiece: position.Board[targetSquare])))
+            if (MoveLeavesKingSafe(position, sourceSquare, targetSquare, kingSquareAfterMove: targetSquare))
             {
                 return true;
             }
         }
 
         return false;
+    }
+
+    /// <summary>
+    /// Checks whether the side to move's king, on <paramref name="kingSquareAfterMove"/>, would be attacked after a move from <paramref name="sourceSquare"/> to <paramref name="targetSquare"/>
+    /// Lightweight version of <see cref="IsValidMove(Position, Move)"/> for non-castling, non-en-passant moves: this one's faster because it avoids making and unmaking the move.
+    /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static bool MoveLeavesKingSafe(Position position, int sourceSquare, int targetSquare, int kingSquareAfterMove)
+    {
+        Debug.Assert((uint)sourceSquare < Position.BoardLength);
+        Debug.Assert((uint)targetSquare < Position.BoardLength);
+        Debug.Assert((uint)kingSquareAfterMove < Position.BoardLength);
+
+        var side = (int)position.Side;
+        var oppositeSideOffset = Utils.PieceOffset(Utils.OppositeSide(side));
+        var pieceBitboards = position.PieceBitboards;
+
+        var occupancyAfterMove = position.OccupancyBitboards[(int)Side.Both];
+        occupancyAfterMove.PopBit(sourceSquare);
+        occupancyAfterMove.SetBit(targetSquare);
+
+        var queens = pieceBitboards[(int)Piece.Q + oppositeSideOffset];
+
+        var attackers =
+            (Attacks.RookAttacks(kingSquareAfterMove, occupancyAfterMove) & (pieceBitboards[(int)Piece.R + oppositeSideOffset] | queens))
+            | (Attacks.BishopAttacks(kingSquareAfterMove, occupancyAfterMove) & (pieceBitboards[(int)Piece.B + oppositeSideOffset] | queens))
+            | (Attacks.KnightAttacks[kingSquareAfterMove] & pieceBitboards[(int)Piece.N + oppositeSideOffset])
+            | (Attacks.PawnAttacks(side, kingSquareAfterMove) & pieceBitboards[(int)Piece.P + oppositeSideOffset])
+            | (Attacks.KingAttacks[kingSquareAfterMove] & pieceBitboards[(int)Piece.K + oppositeSideOffset]);
+
+        // A captured piece doesn't attack anymore
+        return attackers.PopBit(targetSquare).Empty();
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
