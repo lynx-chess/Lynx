@@ -355,10 +355,9 @@ public sealed partial class Engine
                             return beta;
                         }
                     }
-
-                    // 🔍 NMP near miss reduction: if the position is almost good enough to be pruned, we can reduce the search depth. Idea from Potential
-                    if (nmpScore >= beta - Configuration.EngineSettings.NMP_NearMissReduction_Margin && depth >= Configuration.EngineSettings.NMP_NearMissReduction_MinDepth)
+                    else if (nmpScore >= beta - Configuration.EngineSettings.NMP_NearMissReduction_Margin && depth >= Configuration.EngineSettings.NMP_NearMissReduction_MinDepth)
                     {
+                        // 🔍 NMP near miss reduction: if the position is almost good enough to be pruned, we can reduce the search depth. Idea from Potential
                         --depthExtension;
                     }
                 }
