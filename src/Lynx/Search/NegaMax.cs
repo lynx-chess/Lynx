@@ -490,6 +490,12 @@ public sealed partial class Engine
                 }
             }
 
+            var nextHalfMovesCounter = (isCapture || piece == (int)Piece.P || piece == (int)Piece.p)
+                ? 0
+                : Game.HalfMovesWithoutCaptureOrPawnMove + 1;
+
+            _tt.PrefetchTTEntry(position.NextUniqueIdentifier(move), nextHalfMovesCounter);
+
             var gameState = position.MakeMove(move);
 
             if (!position.WasProduceByAValidMove())
@@ -498,11 +504,6 @@ public sealed partial class Engine
                 continue;
             }
 
-            var nextHalfMovesCounter = (isCapture || piece == (int)Piece.P || piece == (int)Piece.p)
-                ? 0
-                : Game.HalfMovesWithoutCaptureOrPawnMove + 1;
-
-            _tt.PrefetchTTEntry(position, nextHalfMovesCounter);
             PrefetchPawnEvalEntry(position);
 
             int singularDepthExtensions = 0;
@@ -988,6 +989,17 @@ public sealed partial class Engine
                 break;
             }
 
+            // 🔍 QSearch SEE pruning: pruning bad captures (not when in check, where they could be the only way out)
+            if (!isInCheck && moveScore < EvaluationConstants.PromotionMoveScoreValue && moveScore >= 0)
+            {
+                if (!isAnyMoveValid && MoveGenerator.IsValidMove(position, move))
+                {
+                    isAnyMoveValid = true;
+                }
+
+                continue;
+            }
+
             var gameState = position.MakeMove(move);
             if (!position.WasProduceByAValidMove())
             {
@@ -996,13 +1008,6 @@ public sealed partial class Engine
             }
 
             isAnyMoveValid = true;
-
-            // 🔍 QSearch SEE pruning: pruning bad captures (not when in check, where they could be the only way out)
-            if (!isInCheck && moveScore < EvaluationConstants.PromotionMoveScoreValue && moveScore >= 0)
-            {
-                position.UnmakeMove(move, gameState);
-                continue;
-            }
 
             ++_nodes;
             Unsafe.Add(ref visitedMovesRef, visitedMovesCounter) = move;

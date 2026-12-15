@@ -52,7 +52,17 @@ public unsafe readonly struct TranspositionTable
         {
             try
             {
-                _nativeMemoryPointer = (byte*)NativeMemory.AlignedAlloc(Alignment + totalSizeBytes, Alignment);
+                if (OperatingSystem.IsLinux() && totalSizeBytes >= HugePages.Size)
+                {
+                    _nativeMemoryPointer = (byte*)NativeMemory.AlignedAlloc(Alignment + totalSizeBytes, HugePages.Size);
+
+                    HugePages.AdviseHugePages(_nativeMemoryPointer, Alignment + totalSizeBytes);
+                }
+                else
+                {
+                    _nativeMemoryPointer = (byte*)NativeMemory.AlignedAlloc(Alignment + totalSizeBytes, Alignment);
+                }
+
                 _age = (int*)_nativeMemoryPointer;
                 _buckets = (TranspositionTableBucket*)(_nativeMemoryPointer + Alignment);
 
@@ -267,11 +277,11 @@ public unsafe readonly struct TranspositionTable
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public void PrefetchTTEntry(Position position, int halfMovesWithoutCaptureOrPawnMove)
+    public void PrefetchTTEntry(ulong positionUniqueIdentifier, int halfMovesWithoutCaptureOrPawnMove)
     {
         if (Sse.IsSupported)
         {
-            var index = CalculateTTIndex(position.UniqueIdentifier, halfMovesWithoutCaptureOrPawnMove);
+            var index = CalculateTTIndex(positionUniqueIdentifier, halfMovesWithoutCaptureOrPawnMove);
 
             Sse.Prefetch0(_buckets + index);
         }
