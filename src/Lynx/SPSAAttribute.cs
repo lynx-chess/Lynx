@@ -327,6 +327,7 @@ public static class SPSAAttributeHelpers
                 if (length > 4 && int.TryParse(command[commandItems[4]], out var value))
                 {
                     property.SetValue(Configuration.EngineSettings, value);
+                    SearchTablesPinned.Refresh();
 
                     return true;
                 }
@@ -336,6 +337,7 @@ public static class SPSAAttributeHelpers
                 if (length > 4 && double.TryParse(command[commandItems[4]], out var value))
                 {
                     property.SetValue(Configuration.EngineSettings, UnscaleDouble(value));
+                    SearchTablesPinned.Refresh();
 
                     return true;
                 }

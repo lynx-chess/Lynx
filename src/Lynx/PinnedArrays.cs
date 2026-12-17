@@ -25,7 +25,17 @@ internal static unsafe class PinnedArrays
         where T : unmanaged
     {
         var pinned = new PinnedArray<T>(source.Length * stride);
+        Flatten(source, pinned.Array, stride);
 
+        return KeepAlive(pinned);
+    }
+
+    /// <summary>
+    /// Copies a jagged array into <paramref name="destination"/> [<paramref name="source"/>.Length x <paramref name="stride"/>], with index: (i x stride) + j
+    /// </summary>
+    public static void Flatten<T>(T[][] source, Span<T> destination, int stride)
+        where T : unmanaged
+    {
         for (int i = 0; i < source.Length; ++i)
         {
             if (source[i].Length > stride)
@@ -33,10 +43,8 @@ internal static unsafe class PinnedArrays
                 throw new LynxException($"A larger {nameof(stride)} is needed, since inner array length ({source[i].Length}) is greater than the specified one ({stride})");
             }
 
-            source[i].CopyTo(pinned.Array, i * stride);
+            source[i].CopyTo(destination[(i * stride)..]);
         }
-
-        return KeepAlive(pinned);
     }
 
     /// <summary>
