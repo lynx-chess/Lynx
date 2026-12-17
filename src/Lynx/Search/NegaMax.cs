@@ -324,7 +324,8 @@ public sealed partial class Engine
 
                 // 🔍 Null Move Pruning (NMP) - our position is so good that we can potentially afford giving our opponent a double move and still remain ahead of beta
                 if (depth >= Configuration.EngineSettings.NMP_MinDepth
-                    && staticEvalBetaDiff >= Configuration.EngineSettings.NMP_Margin
+                    && staticEvalBetaDiff >= 0
+                    && staticEvalBetaDiff >= Configuration.EngineSettings.NMP_Margin_Constant - (Configuration.EngineSettings.NMP_Margin_Linear * depth)
                     && !parentWasNullMove
                     && phase > 2   // Zugzwang risk reduction: pieces other than pawn presents
                     && (ttNodeType != NodeType.Alpha || ttScore >= beta))   // TT suggests NMP will fail: entry must not be a fail-low entry with a score below beta - Stormphrax and Ethereal
@@ -514,7 +515,7 @@ public sealed partial class Engine
                 && Math.Abs(ttEntry.Score) < EvaluationConstants.PositiveCheckmateDetectionLimit
                 && ttEntry.NodeType != NodeType.Alpha
                 && ply < 3 * depth      // Preventing search explosions
-                // Guarding against TT score values close to checkmate scores (caused by aspiration windows limits), which can cause false mate reporting (very high/low mate values)
+                                        // Guarding against TT score values close to checkmate scores (caused by aspiration windows limits), which can cause false mate reporting (very high/low mate values)
                 && ttEntry.Score > EvaluationConstants.NegativeCheckmateDetectionLimit + Configuration.EngineSettings.SE_TTScore_Margin)
             {
                 position.UnmakeMove(move, gameState);
