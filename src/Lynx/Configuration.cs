@@ -311,6 +311,9 @@ public sealed class EngineSettings
     public int NMP_MinDepth { get; set; } = 3;
 
     [SPSA<int>(enabled: false)]
+    public int NMP_Margin_MinValue { get; set; } = +30;
+
+    [SPSA<int>(enabled: false)]
     public int NMP_Margin_Constant { get; set; } = +80;
 
     [SPSA<int>(enabled: false)]
