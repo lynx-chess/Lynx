@@ -21,26 +21,28 @@ internal sealed class SPSAAttribute<T> : Attribute
 #pragma warning restore RCS1158 // Static member in generic type should use a type parameter
 #pragma warning restore S2743 // Static fields should not be used in generic types
 
-    private static readonly T _hundred;
+    /// <summary>
+    /// As in step (c_end) = (max - min) / <see cref="RangeToStepDivisor"/>
+    /// </summary>
+    private const double RangeToStepDivisor = 20;
+
+    private const double IntMinStep = 0.5;
 
     public T MinValue { get; }
     public T MaxValue { get; }
     public double Step { get; }
     public bool Enabled { get; }
 
-#pragma warning disable S3963, CA1810 // "static" fields should be initialized inline
-    static SPSAAttribute()
-#pragma warning restore S3963, CA1810 // "static" fields should be initialized inline
-    {
-        _hundred = T.Zero;
-        for (int i = 0; i < 100; i++)
-        {
-            _hundred += T.One;
-        }
-    }
-
     public SPSAAttribute(bool enabled)
         : this(T.MinValue, T.MaxValue, default, enabled)
+    {
+    }
+
+    /// <summary>
+    /// Step derived from the range, see <see cref="CalculateStep(T, T)"/>
+    /// </summary>
+    public SPSAAttribute(T minValue, T maxValue, bool enabled = true)
+        : this(minValue, maxValue, CalculateStep(minValue, maxValue), enabled)
     {
     }
 
@@ -48,9 +50,9 @@ internal sealed class SPSAAttribute<T> : Attribute
     {
         if (typeof(T) == typeof(double))
         {
-            minValue *= _hundred;
-            maxValue *= _hundred;
-            step *= 100;
+            minValue = ScaleDouble(minValue);
+            maxValue = ScaleDouble(maxValue);
+            step = SPSAAttributeHelpers.ScaleDouble(step);
         }
 
         MinValue = minValue;
@@ -59,11 +61,27 @@ internal sealed class SPSAAttribute<T> : Attribute
         Enabled = enabled;
     }
 
+    internal static double CalculateStep(T minValue, T maxValue) =>
+        double.CreateChecked(maxValue - minValue) / RangeToStepDivisor;
+
+#pragma warning disable RCS1158 // Static member in generic type should use a type parameter
+    /// <summary>
+    /// Calculation recommented by Kieren: r_end increases when c_end is very low
+    /// </summary>
+    internal static double CalculateREnd(double step, double baseREnd)
+    {
+        return step > 0 && step < IntMinStep
+            ? baseREnd * (IntMinStep / step)
+            : baseREnd;
+    }
+#pragma warning restore RCS1158 // Static member in generic type should use a type parameter
+
     public string ToOBString(PropertyInfo property)
     {
         T val = GetPropertyValue(property);
+        var rEnd = CalculateREnd(Step, Configuration.EngineSettings.SPSA_OB_R_end);
 
-        return $"{property.Name}, int, {val}, {MinValue}, {MaxValue}, {Step}, {Configuration.EngineSettings.SPSA_OB_R_end}";
+        return $"{property.Name}, int, {val}, {MinValue}, {MaxValue}, {Step}, {rEnd}";
     }
 
     internal static T GetPropertyValue(PropertyInfo property)
@@ -72,18 +90,22 @@ internal sealed class SPSAAttribute<T> : Attribute
 
         if (typeof(T) == typeof(double))
         {
-            val *= _hundred;
+            val = ScaleDouble(val);
         }
 
         return val;
     }
 
+    private static T ScaleDouble(T value) =>
+        T.CreateChecked(SPSAAttributeHelpers.ScaleDouble(double.CreateChecked(value)));
+
     public string ToOBPrettyString(PropertyInfo property)
     {
         T val = GetPropertyValue(property);
         var percentage = 100 * (Step / double.Parse((MaxValue - MinValue).ToString()!));
+        var rEnd = CalculateREnd(Step, Configuration.EngineSettings.SPSA_OB_R_end);
 
-        return $"{property.Name,-35} {"int",-5} {val,-5} {MinValue,-5} {MaxValue,-5} {Step,-5} {$"{percentage:F2}%",-8}{Configuration.EngineSettings.SPSA_OB_R_end,-5}";
+        return $"{property.Name,-35} {"int",-5} {val,-5} {MinValue,-5} {MaxValue,-5} {Step,-5} {$"{percentage:F2}%",-8}{rEnd,-5}";
     }
 
     public KeyValuePair<string, JsonNode?> ToWeatherFactoryString(PropertyInfo property)
@@ -105,6 +127,18 @@ public static class SPSAAttributeHelpers
     private const string PropertyHasMoreThanOne = "Property {0} has more than one [{1}]";
     private const string PropertyHasAnUnsupportedType = "Property {0} has a [{1}] defined with unsupported type <{2}>";
     private static readonly Logger _logger = LogManager.GetCurrentClassLogger();
+
+    private const int DoubleScale = 100;
+
+    private const int ScaledDoubleDecimals = 2;
+
+    /// <summary>
+    /// x <see cref="DoubleScale"/>, rounded to <see cref="ScaledDoubleDecimals"/> decimals.
+    /// Reverted by <see cref="UnscaleDouble(double)"/>
+    /// </summary>
+    internal static double ScaleDouble(double value) => Math.Round(value * DoubleScale, ScaledDoubleDecimals);
+
+    internal static double UnscaleDouble(double value) => value / DoubleScale;
 
     public static IEnumerable<string> GenerateOpenBenchStrings()
     {
@@ -301,7 +335,7 @@ public static class SPSAAttributeHelpers
             {
                 if (length > 4 && double.TryParse(command[commandItems[4]], out var value))
                 {
-                    property.SetValue(Configuration.EngineSettings, 0.01 * value);
+                    property.SetValue(Configuration.EngineSettings, UnscaleDouble(value));
 
                     return true;
                 }
