@@ -127,11 +127,17 @@ public static class SPSAAttributeHelpers
             var genericSpsa = spsaArray[0];
             if (genericSpsa is SPSAAttribute<int> intSpsa)
             {
-                yield return intSpsa.ToOBString(property);
+                if (intSpsa.Enabled)
+                {
+                    yield return intSpsa.ToOBString(property);
+                }
             }
             else if (genericSpsa is SPSAAttribute<double> doubleSpsa)
             {
-                yield return doubleSpsa.ToOBString(property);
+                if (doubleSpsa.Enabled)
+                {
+                    yield return doubleSpsa.ToOBString(property);
+                }
             }
             else
             {
@@ -161,11 +167,17 @@ public static class SPSAAttributeHelpers
             var genericSpsa = spsaArray[0];
             if (genericSpsa is SPSAAttribute<int> intSpsa)
             {
-                yield return intSpsa.ToOBPrettyString(property);
+                if (intSpsa.Enabled)
+                {
+                    yield return intSpsa.ToOBPrettyString(property);
+                }
             }
             else if (genericSpsa is SPSAAttribute<double> doubleSpsa)
             {
-                yield return doubleSpsa.ToOBPrettyString(property);
+                if (doubleSpsa.Enabled)
+                {
+                    yield return doubleSpsa.ToOBPrettyString(property);
+                }
             }
             else
             {

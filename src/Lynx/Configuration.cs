@@ -139,7 +139,7 @@ public sealed class EngineSettings
     /// </summary>
     public bool EstimateMultithreadedSearchNPS { get; set; }
 
-    public double SPSA_OB_R_end { get; set; } = 0.02;
+    public double SPSA_OB_R_end { get; set; } = 0.002;
 
     /// <summary>
     /// Time overhead to take into account engine-gui communication process overhead
