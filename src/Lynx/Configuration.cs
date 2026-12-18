@@ -221,10 +221,10 @@ public sealed class EngineSettings
     public int LMR_MinFullDepthSearchedMoves_NonPV { get; set; } = 2;
 
     [SPSA<double>(0.1, 2)]
-    public double LMR_Base_Quiet { get; set; } = 0.20;
+    public double LMR_Base_Quiet { get; set; } = 0.3;
 
     [SPSA<double>(0.1, 2)]
-    public double LMR_Base_Noisy { get; set; } = 0.21;
+    public double LMR_Base_Noisy { get; set; } = 0.3;
 
     [SPSA<double>(2, 6)]
     public double LMR_Divisor_Quiet { get; set; } = 4.31;
@@ -247,7 +247,7 @@ public sealed class EngineSettings
     /// <summary>
     /// Needs to be re-scaled dividing by <see cref="EvaluationConstants.LMRScaleFactor"/>
     /// </summary>
-    [SPSA<int>(25, 300)]
+    [SPSA<int>(25, 200)]
     public int LMR_TTPV { get; set; } = 40;
 
     /// <summary>
@@ -259,7 +259,7 @@ public sealed class EngineSettings
     /// <summary>
     /// Needs to be re-scaled dividing by <see cref="EvaluationConstants.LMRScaleFactor"/>
     /// </summary>
-    [SPSA<int>(25, 300)]
+    [SPSA<int>(25, 200)]
     public int LMR_PVNode { get; set; } = 45;
 
     /// <summary>
@@ -388,7 +388,7 @@ public sealed class EngineSettings
     [SPSA<int>(1, 500)]
     public int History_Bonus_Linear { get; set; } = 178;
 
-    [SPSA<int>(1, 10)]
+    [SPSA<int>(1, 11)]
     public int History_Bonus_Quadratic { get; set; } = 3;
 
     [SPSA<int>(512, 4096)]
@@ -400,7 +400,7 @@ public sealed class EngineSettings
     [SPSA<int>(1, 500)]
     public int History_Malus_Linear { get; set; } = 253;
 
-    [SPSA<int>(1, 10)]
+    [SPSA<int>(1, 11)]
     public int History_Malus_Quadratic { get; set; } = 7;
 
     [SPSA<int>(enabled: false)]
@@ -533,7 +533,7 @@ public sealed class EngineSettings
     [SPSA<int>(enabled: false)]
     public int SE_DepthMultiplier { get; set; } = 1;
 
-    [SPSA<int>(0, 50)]
+    [SPSA<int>(enabled: false)]
     public int SE_DoubleExtensions_Margin { get; set; } = 1;
 
     [SPSA<int>(enabled: false)]
