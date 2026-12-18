@@ -52,6 +52,8 @@ public sealed class Searcher : IDisposable
     private bool _firstRun;
     private bool _disposedValue;
 
+    private static bool _pendingTablesRebuild;
+
     public Searcher(ChannelReader<string> uciReader, ChannelWriter<object> engineWriter)
     {
         InitializeStaticClasses();
@@ -675,6 +677,9 @@ public sealed class Searcher : IDisposable
             _logger.Info("Average depth: {0}", averageDepth);
         }
 
+        // Static tables rebuild: if any search parameter changed, static tables put together on startup need to be rebuilt
+        RebuildStaticTables();
+
         // Threads update - before hash update to take advantage of multithreaded TT initialization (clearing)
         // if .Clear() is ever moved to TranspositionTable constructor.
         var threadsUpdated = UpdateThreads();
@@ -1080,6 +1085,22 @@ public sealed class Searcher : IDisposable
         _ = GoCommand.Init();
         _ = MoveExtensions.UCIString(0);
         _ = Cuckoo.Count;
+    }
+
+    internal static void OnSearchParametersChanged() => _pendingTablesRebuild = true;
+
+    /// <summary>
+    /// Some search params are used to build static tables, so those tables need to be rebuilt if the params change (i.e. via UCI setoption command)
+    /// </summary>
+    internal static void RebuildStaticTables()
+    {
+        if (_pendingTablesRebuild)
+        {
+            SearchTablesPinned.Refresh();
+            ZobristTable.Refresh50mrTable();
+
+            _pendingTablesRebuild = false;
+        }
     }
 
     private static void ForceGCCollection()
