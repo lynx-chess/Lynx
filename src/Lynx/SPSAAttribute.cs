@@ -327,7 +327,7 @@ public static class SPSAAttributeHelpers
                 if (length > 4 && int.TryParse(command[commandItems[4]], out var value))
                 {
                     property.SetValue(Configuration.EngineSettings, value);
-                    SearchTablesPinned.Refresh();
+                    RefreshSettingsDependentTables();
 
                     return true;
                 }
@@ -337,7 +337,7 @@ public static class SPSAAttributeHelpers
                 if (length > 4 && double.TryParse(command[commandItems[4]], out var value))
                 {
                     property.SetValue(Configuration.EngineSettings, UnscaleDouble(value));
-                    SearchTablesPinned.Refresh();
+                    RefreshSettingsDependentTables();
 
                     return true;
                 }
@@ -349,5 +349,14 @@ public static class SPSAAttributeHelpers
         }
 
         return false;
+    }
+
+    /// <summary>
+    /// Some params are used to build static tables, so those tables need to be rebuilt if the params change
+    /// </summary>
+    private static void RefreshSettingsDependentTables()
+    {
+        SearchTablesPinned.Refresh();
+        ZobristTable.Refresh50mrTable();
     }
 }
