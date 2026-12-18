@@ -224,49 +224,49 @@ public sealed class EngineSettings
     public double LMR_Base_Quiet { get; set; } = 0.20;
 
     [SPSA<double>(0.05, 0.5)]
-    public double LMR_Base_Noisy { get; set; } = 0.21;
+    public double LMR_Base_Noisy { get; set; } = 0.20;
 
     [SPSA<double>(2, 6)]
-    public double LMR_Divisor_Quiet { get; set; } = 4.31;
+    public double LMR_Divisor_Quiet { get; set; } = 4.37;
 
     [SPSA<double>(1, 5)]
-    public double LMR_Divisor_Noisy { get; set; } = 2.25;
+    public double LMR_Divisor_Noisy { get; set; } = 2.23;
 
     /// <summary>
     /// Needs to be re-scaled dividing by <see cref="EvaluationConstants.LMRScaleFactor"/>
     /// </summary>
     [SPSA<int>(25, 300)]
-    public int LMR_Improving { get; set; } = 93;
+    public int LMR_Improving { get; set; } = 98;
 
     /// <summary>
     /// Needs to be re-scaled dividing by <see cref="EvaluationConstants.LMRScaleFactor"/>
     /// </summary>
     [SPSA<int>(25, 300)]
-    public int LMR_Cutnode { get; set; } = 109;
+    public int LMR_Cutnode { get; set; } = 113;
 
     /// <summary>
     /// Needs to be re-scaled dividing by <see cref="EvaluationConstants.LMRScaleFactor"/>
     /// </summary>
     [SPSA<int>(10, 150)]
-    public int LMR_TTPV { get; set; } = 40;
+    public int LMR_TTPV { get; set; } = 38;
 
     /// <summary>
     /// Needs to be re-scaled dividing by <see cref="EvaluationConstants.LMRScaleFactor"/>
     /// </summary>
     [SPSA<int>(100, 300)]
-    public int LMR_TTCapture { get; set; } = 202;
+    public int LMR_TTCapture { get; set; } = 204;
 
     /// <summary>
     /// Needs to be re-scaled dividing by <see cref="EvaluationConstants.LMRScaleFactor"/>
     /// </summary>
     [SPSA<int>(10, 150)]
-    public int LMR_PVNode { get; set; } = 45;
+    public int LMR_PVNode { get; set; } = 46;
 
     /// <summary>
     /// Needs to be re-scaled dividing by <see cref="EvaluationConstants.LMRScaleFactor"/>
     /// </summary>
     [SPSA<int>(25, 200)]
-    public int LMR_InCheck { get; set; } = 104;
+    public int LMR_InCheck { get; set; } = 102;
 
     /// <summary>
     /// Needs to be re-scaled dividing by <see cref="EvaluationConstants.LMRScaleFactor"/>
@@ -278,10 +278,10 @@ public sealed class EngineSettings
     /// Needs to be re-scaled dividing by <see cref="EvaluationConstants.LMRScaleFactor"/>
     /// </summary>
     [SPSA<int>(25, 300)]
-    public int LMR_Corrplexity { get; set; } = 197;
+    public int LMR_Corrplexity { get; set; } = 198;
 
     [SPSA<int>(25, 300)]
-    public int LMR_Corrplexity_Delta { get; set; } = 124;
+    public int LMR_Corrplexity_Delta { get; set; } = 123;
 
     [SPSA<int>(enabled: false)]
     public int History_MinDepth { get; set; } = 3;
@@ -293,16 +293,16 @@ public sealed class EngineSettings
     /// Tuned from ~<see cref="History_MaxMoveValue"/> / 2
     /// </summary>
     [SPSA<int>(1, 8192)]
-    public int LMR_History_Divisor_Quiet { get; set; } = 3540;
+    public int LMR_History_Divisor_Quiet { get; set; } = 3764;
 
     /// <summary>
     /// Tuned from ~<see cref="History_MaxMoveValue"/> / 2 * (3 / 4)
     /// </summary>
     [SPSA<int>(4_096, 12_288)]
-    public int LMR_History_Divisor_Noisy { get; set; } = 7706;
+    public int LMR_History_Divisor_Noisy { get; set; } = 7593;
 
     [SPSA<int>(20, 100)]
-    public int LMR_DeeperBase { get; set; } = 68;
+    public int LMR_DeeperBase { get; set; } = 67;
 
     [SPSA<int>(enabled: false)]
     public int LMR_DeeperDepthMultiplier { get; set; } = 2;
@@ -326,7 +326,7 @@ public sealed class EngineSettings
     public int AspirationWindow_Base { get; set; } = 9;
 
     [SPSA<double>(1, 2)]
-    public double AspirationWindow_Multiplier { get; set; } = 1.29;
+    public double AspirationWindow_Multiplier { get; set; } = 1.31;
 
     //[SPSA<int>(5, 30)]
     //public int AspirationWindow_Delta { get; set; } = 13;
@@ -335,13 +335,13 @@ public sealed class EngineSettings
     public int AspirationWindow_MinDepth { get; set; } = 8;
 
     [SPSA<int>(10, 150)]
-    public int ImprovingRate { get; set; } = 53;
+    public int ImprovingRate { get; set; } = 52;
 
     [SPSA<int>(enabled: false)]
     public int RFP_MaxDepth { get; set; } = 9;
 
     [SPSA<int>(25, 100)]
-    public int RFP_Improving_Margin { get; set; } = 45;
+    public int RFP_Improving_Margin { get; set; } = 47;
 
     [SPSA<int>(50, 150)]
     public int RFP_NotImproving_Margin { get; set; } = 85;
@@ -362,7 +362,7 @@ public sealed class EngineSettings
     public int Razoring_MaxDepth { get; set; } = 2;
 
     [SPSA<int>(1, 300)]
-    public int Razoring_Depth1Bonus { get; set; } = 138;
+    public int Razoring_Depth1Bonus { get; set; } = 136;
 
     [SPSA<int>(1, 300)]
     public int Razoring_NotDepth1Bonus { get; set; } = 205;
@@ -380,25 +380,25 @@ public sealed class EngineSettings
     public int History_MaxMoveValue { get; set; } = 8_192;
 
     [SPSA<int>(512, 4096)]
-    public int History_Bonus_MaxIncrement { get; set; } = 2440;
+    public int History_Bonus_MaxIncrement { get; set; } = 2502;
 
     [SPSA<int>(1, 500)]
-    public int History_Bonus_Constant { get; set; } = 243;
+    public int History_Bonus_Constant { get; set; } = 255;
 
     [SPSA<int>(1, 500)]
-    public int History_Bonus_Linear { get; set; } = 178;
+    public int History_Bonus_Linear { get; set; } = 183;
 
     [SPSA<int>(1, 11)]
     public int History_Bonus_Quadratic { get; set; } = 3;
 
     [SPSA<int>(512, 4096)]
-    public int History_Malus_MaxDecrement { get; set; } = 1473;
+    public int History_Malus_MaxDecrement { get; set; } = 1347;
 
     [SPSA<int>(1, 500)]
-    public int History_Malus_Constant { get; set; } = 220;
+    public int History_Malus_Constant { get; set; } = 228;
 
     [SPSA<int>(1, 500)]
-    public int History_Malus_Linear { get; set; } = 253;
+    public int History_Malus_Linear { get; set; } = 255;
 
     [SPSA<int>(1, 11)]
     public int History_Malus_Quadratic { get; set; } = 7;
@@ -407,7 +407,7 @@ public sealed class EngineSettings
     public int CounterMoves_MinDepth { get; set; } = 3;
 
     [SPSA<int>(0, 200)]
-    public int History_BestScoreBetaMargin { get; set; } = 125;
+    public int History_BestScoreBetaMargin { get; set; } = 127;
 
     [SPSA<int>(enabled: false)]
     public int SEE_BadCaptureReduction { get; set; } = 2;
@@ -416,10 +416,10 @@ public sealed class EngineSettings
     public int FP_MaxDepth { get; set; } = 7;
 
     [SPSA<int>(1, 200)]
-    public int FP_DepthScalingFactor { get; set; } = 76;
+    public int FP_DepthScalingFactor { get; set; } = 78;
 
     [SPSA<int>(0, 500)]
-    public int FP_Margin { get; set; } = 115;
+    public int FP_Margin { get; set; } = 112;
 
     [SPSA<int>(enabled: false)]
     public int FP_HistoryDivisor { get; set; } = 32;
@@ -428,7 +428,7 @@ public sealed class EngineSettings
     public int HistoryPruning_MaxDepth { get; set; } = 5;
 
     [SPSA<int>(-4096, 0)]
-    public int HistoryPruning_Margin { get; set; } = -1506;
+    public int HistoryPruning_Margin { get; set; } = -1483;
 
     [SPSA<int>(enabled: false)]
     public int TTHit_NoCutoffExtension_MaxDepth { get; set; } = 6;
@@ -440,7 +440,7 @@ public sealed class EngineSettings
     public int TTReplacement_TTPVDepthOffset { get; set; } = 2;
 
     [SPSA<int>(-100, -10)]
-    public int PVS_SEE_Threshold_Quiet { get; set; } = -46;
+    public int PVS_SEE_Threshold_Quiet { get; set; } = -47;
 
     [SPSA<int>(-150, -50)]
     public int PVS_SEE_Threshold_Noisy { get; set; } = -111;
@@ -462,7 +462,7 @@ public sealed class EngineSettings
     /// Needs to be re-scaled dividing by <see cref="EvaluationConstants.CorrHistScaleFactor"/>
     /// </summary>
     [SPSA<int>(25, 200)]
-    public int CorrHistoryWeight_Pawn { get; set; } = 87;
+    public int CorrHistoryWeight_Pawn { get; set; } = 90;
 
     /// <summary>
     /// Needs to be re-scaled dividing by <see cref="EvaluationConstants.CorrHistScaleFactor"/>
@@ -474,43 +474,43 @@ public sealed class EngineSettings
     /// Needs to be re-scaled dividing by <see cref="EvaluationConstants.CorrHistScaleFactor"/>
     /// </summary>
     [SPSA<int>(25, 200)]
-    public int CorrHistoryWeight_NonPawnNoSTM { get; set; } = 115;
+    public int CorrHistoryWeight_NonPawnNoSTM { get; set; } = 116;
 
     /// <summary>
     /// Needs to be re-scaled dividing by <see cref="EvaluationConstants.CorrHistScaleFactor"/>
     /// </summary>
     [SPSA<int>(100, 300)]
-    public int CorrHistoryWeight_Minor { get; set; } = 176;
+    public int CorrHistoryWeight_Minor { get; set; } = 172;
 
     /// <summary>
     /// Needs to be re-scaled dividing by <see cref="EvaluationConstants.CorrHistScaleFactor"/>
     /// </summary>
     [SPSA<int>(50, 250)]
-    public int CorrHistoryWeight_Major { get; set; } = 179;
+    public int CorrHistoryWeight_Major { get; set; } = 174;
 
     /// <summary>
     /// Needs to be re-scaled dividing by <see cref="EvaluationConstants.CorrHistScaleFactor"/>
     /// </summary>
     [SPSA<int>(50, 250)]
-    public int CorrHistoryWeight_Material { get; set; } = 100;
+    public int CorrHistoryWeight_Material { get; set; } = 101;
 
     /// <summary>
     /// Needs to be re-scaled dividing by <see cref="EvaluationConstants.CorrHistScaleFactor"/>
     /// </summary>
     [SPSA<int>(50, 250)]
-    public int CorrHistoryWeight_Continuation1 { get; set; } = 100;
+    public int CorrHistoryWeight_Continuation1 { get; set; } = 102;
 
     /// <summary>
     /// Needs to be re-scaled dividing by <see cref="EvaluationConstants.CorrHistScaleFactor"/>
     /// </summary>
     [SPSA<int>(50, 250)]
-    public int CorrHistoryWeight_Continuation2 { get; set; } = 100;
+    public int CorrHistoryWeight_Continuation2 { get; set; } = 98;
 
     /// <summary>
     /// Needs to be re-scaled dividing by <see cref="EvaluationConstants.CorrHistScaleFactor"/>
     /// </summary>
     [SPSA<int>(50, 250)]
-    public int CorrHistoryWeight_Continuation4 { get; set; } = 100;
+    public int CorrHistoryWeight_Continuation4 { get; set; } = 102;
 
     [SPSA<int>(enabled: false)]
     public int TT_50MR_Start { get; set; } = 20;
