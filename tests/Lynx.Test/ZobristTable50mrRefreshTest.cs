@@ -6,6 +6,9 @@ namespace Lynx.Test;
 [NonParallelizable]
 public class ZobristTable50mrRefreshTest
 {
+    [SetUp]
+    public void ApplyPendingChanges() => Searcher.RebuildStaticTables();
+
     [Test]
     public void SetOptionRefreshes50mrTable()
     {
@@ -20,6 +23,10 @@ public class ZobristTable50mrRefreshTest
         {
             SetOption(nameof(EngineSettings.TT_50MR_Start), start);
             SetOption(nameof(EngineSettings.TT_50MR_Step), step);
+
+            // Pending until ucinewgame
+            CollectionAssert.AreEqual(originalTable, TakeSnapshot());
+            Searcher.RebuildStaticTables();
 
             var table = TakeSnapshot();
             CollectionAssert.AreNotEqual(originalTable, table);
@@ -67,9 +74,11 @@ public class ZobristTable50mrRefreshTest
 
         try
         {
+            SetOption(nameof(EngineSettings.TT_50MR_Step), 0);
+
             // Without the clamp, the refresh never ends
             Assert.IsTrue(
-                Task.Run(() => SetOption(nameof(EngineSettings.TT_50MR_Step), 0)).Wait(TimeSpan.FromSeconds(30)),
+                Task.Run(Searcher.RebuildStaticTables).Wait(TimeSpan.FromSeconds(30)),
                 "Refresh didn't finish");
 
             var table = TakeSnapshot();
