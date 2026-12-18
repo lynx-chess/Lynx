@@ -364,7 +364,7 @@ public sealed class EngineSettings
     [SPSA<int>(1, 300)]
     public int Razoring_Depth1Bonus { get; set; } = 138;
 
-    [SPSA<int>(1, 30)]
+    [SPSA<int>(1, 300)]
     public int Razoring_NotDepth1Bonus { get; set; } = 205;
 
     [SPSA<int>(enabled: false)]
