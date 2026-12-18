@@ -56,7 +56,7 @@ public sealed class GeneralSettings
 {
     public bool EnableLogging { get; set; }
 
-    public bool EnableTuning { get; set; } = true;
+    public bool EnableTuning { get; set; }
 }
 
 public sealed class EngineSettings
