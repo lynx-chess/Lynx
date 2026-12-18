@@ -79,6 +79,14 @@ public sealed partial class Engine
                 alpha = EvaluationConstants.DrawScore;
                 if (alpha >= beta)
                 {
+                    if (!position.IsInCheck())
+                    {
+                        var actualStaticEval = position.StaticEvaluation(Game.HalfMovesWithoutCaptureOrPawnMove, _pawnEvalTable, ref evaluationContext).Score;
+                        actualStaticEval = CorrectStaticEvaluation(position, actualStaticEval);
+
+                        UpdateCorrectionHistory(position, alpha - actualStaticEval, depth);
+                    }
+
                     return alpha;
                 }
             }
