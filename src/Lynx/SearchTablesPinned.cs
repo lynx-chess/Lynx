@@ -19,13 +19,33 @@ public static unsafe class SearchTablesPinned
 
     public static readonly int* SEEPieceValues = CopyToPinnedArray(SEE.PieceValues.ToArray());
 
-    private static readonly int* _lmrReductions =
-        FlattenToPinnedArray(
-            [.. EvaluationConstants.LMRReductions[0].Select(row => row ?? []),
-                .. EvaluationConstants.LMRReductions[1].Select(row => row ?? [])],
-            stride: Constants.MaxNumberOfPseudolegalMovesInAPosition);
+    private static readonly int* _lmrReductions = FlattenToPinnedArray(LMRReductionRows(), stride: Constants.MaxNumberOfPseudolegalMovesInAPosition);
 
     private static readonly int* _mostValuableVictimLeastValuableAttacker = FlattenToPinnedArray(EvaluationConstants.MostValuableVictimLeastValuableAttacker, stride: 12);
+
+    /// <summary>
+    /// Recalculates <see cref="HistoryBonus"/>, <see cref="HistoryMalus"/> and <see cref="_lmrReductions"/>.
+    /// Needed after a setoption command that affects any of the related SPSA parameters
+    /// </summary>
+    internal static void Refresh()
+    {
+        EvaluationConstants.CalculateSearchTables();
+
+        EvaluationConstants.HistoryBonus.CopyTo(new Span<int>(HistoryBonus, DepthCount));
+        EvaluationConstants.HistoryMalus.CopyTo(new Span<int>(HistoryMalus, DepthCount));
+
+        Flatten(
+            LMRReductionRows(),
+            new Span<int>(_lmrReductions, 2 * DepthCount * Constants.MaxNumberOfPseudolegalMovesInAPosition),
+            stride: Constants.MaxNumberOfPseudolegalMovesInAPosition);
+    }
+
+    /// <summary>
+    /// Quiet reductions followed by noisy ones, with empty rows for depth 0
+    /// </summary>
+    private static int[][] LMRReductionRows() =>
+        [.. EvaluationConstants.LMRReductions[0].Select(row => row ?? []),
+            .. EvaluationConstants.LMRReductions[1].Select(row => row ?? [])];
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static int QuietLMRReduction(int depth, int movesSearched)
