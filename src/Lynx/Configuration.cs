@@ -220,11 +220,11 @@ public sealed class EngineSettings
     [SPSA<int>(enabled: false)]
     public int LMR_MinFullDepthSearchedMoves_NonPV { get; set; } = 2;
 
-    [SPSA<double>(0.1, 2)]
-    public double LMR_Base_Quiet { get; set; } = 0.3;
+    [SPSA<double>(0.05, 0.5)]
+    public double LMR_Base_Quiet { get; set; } = 0.20;
 
-    [SPSA<double>(0.1, 2)]
-    public double LMR_Base_Noisy { get; set; } = 0.3;
+    [SPSA<double>(0.05, 0.5)]
+    public double LMR_Base_Noisy { get; set; } = 0.21;
 
     [SPSA<double>(2, 6)]
     public double LMR_Divisor_Quiet { get; set; } = 4.31;
@@ -247,31 +247,31 @@ public sealed class EngineSettings
     /// <summary>
     /// Needs to be re-scaled dividing by <see cref="EvaluationConstants.LMRScaleFactor"/>
     /// </summary>
-    [SPSA<int>(25, 200)]
+    [SPSA<int>(10, 150)]
     public int LMR_TTPV { get; set; } = 40;
 
     /// <summary>
     /// Needs to be re-scaled dividing by <see cref="EvaluationConstants.LMRScaleFactor"/>
     /// </summary>
-    [SPSA<int>(25, 300)]
+    [SPSA<int>(100, 300)]
     public int LMR_TTCapture { get; set; } = 202;
 
     /// <summary>
     /// Needs to be re-scaled dividing by <see cref="EvaluationConstants.LMRScaleFactor"/>
     /// </summary>
-    [SPSA<int>(25, 200)]
+    [SPSA<int>(10, 150)]
     public int LMR_PVNode { get; set; } = 45;
 
     /// <summary>
     /// Needs to be re-scaled dividing by <see cref="EvaluationConstants.LMRScaleFactor"/>
     /// </summary>
-    [SPSA<int>(25, 300)]
+    [SPSA<int>(25, 200)]
     public int LMR_InCheck { get; set; } = 104;
 
     /// <summary>
     /// Needs to be re-scaled dividing by <see cref="EvaluationConstants.LMRScaleFactor"/>
     /// </summary>
-    [SPSA<int>(25, 300)]
+    [SPSA<int>(25, 200)]
     public int LMR_Quiet { get; set; } = 78;
 
     /// <summary>
@@ -325,7 +325,7 @@ public sealed class EngineSettings
     [SPSA<int>(enabled: false)]
     public int AspirationWindow_Base { get; set; } = 9;
 
-    [SPSA<double>(1, 3)]
+    [SPSA<double>(1, 2)]
     public double AspirationWindow_Multiplier { get; set; } = 1.29;
 
     //[SPSA<int>(5, 30)]
@@ -427,7 +427,7 @@ public sealed class EngineSettings
     [SPSA<int>(enabled: false)]
     public int HistoryPruning_MaxDepth { get; set; } = 5;
 
-    [SPSA<int>(-8192, 0)]
+    [SPSA<int>(-4096, 0)]
     public int HistoryPruning_Margin { get; set; } = -1506;
 
     [SPSA<int>(enabled: false)]
@@ -479,7 +479,7 @@ public sealed class EngineSettings
     /// <summary>
     /// Needs to be re-scaled dividing by <see cref="EvaluationConstants.CorrHistScaleFactor"/>
     /// </summary>
-    [SPSA<int>(25, 200)]
+    [SPSA<int>(100, 300)]
     public int CorrHistoryWeight_Minor { get; set; } = 176;
 
     /// <summary>
