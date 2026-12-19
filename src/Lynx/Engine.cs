@@ -1,6 +1,8 @@
 using Lynx.Model;
 using Lynx.UCI.Commands.GUI;
 using NLog;
+using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
 using System.Threading.Channels;
 
 namespace Lynx;
@@ -51,7 +53,70 @@ public sealed partial class Engine : IDisposable
             _moveNodeCount[i] = new ulong[64];
         }
 
+        AdviseHugePagesForSearchTables();
+
         _logger.Debug("Engine {0} initialized", _id);
+    }
+
+    /// <summary>
+    /// The search tables are pinned arrays (they never move) allocated one after another, so they usually share a contiguous block of about 5.7 MB.
+    /// Advising that block, rounded out to whole 2 MB pages, puts it on huge pages without changing how the tables are allocated or accessed.
+    /// Update it after adding or removing pinned tables
+    /// </summary>
+    private unsafe void AdviseHugePagesForSearchTables()
+    {
+        if (!OperatingSystem.IsLinux())
+        {
+            return;
+        }
+
+#pragma warning disable SCA1020 // Do not use a member of an unmarked generic with a non-copyable type - Unsafe.AsPointer doesn't read the value
+        ReadOnlySpan<(nuint Address, nuint Bytes)> tables =
+        [
+            Block(in _pVTable),
+            Block(in _killerMoves),
+            Block(in _counterMoves),
+            Block(in _pieceToQuietHistory),
+            Block(in _butterflyQuietHistory),
+            Block(in _captureHistory),
+            Block(in _continuationHistory),
+            Block(in _pawnCorrHistory),
+            Block(in _nonPawnCorrHistory),
+            Block(in _minorCorrHistory),
+            Block(in _majorCorrHistory),
+            Block(in _materialCorrHistory),
+            Block(in _continuationCorrHistory),
+            Block(in _maxDepthReached),
+            ((nuint)Unsafe.AsPointer(ref MemoryMarshal.GetArrayDataReference(_pawnEvalTable)), (nuint)_pawnEvalTable.Length * (nuint)sizeof(PawnTableElement)),
+        ];
+#pragma warning restore SCA1020 // Do not use a member of an unmarked generic with a non-copyable type
+
+        nuint start = nuint.MaxValue;
+        nuint end = 0;
+        nuint totalBytes = 0;
+
+        foreach (var (address, bytes) in tables)
+        {
+            start = Math.Min(start, address);
+            end = Math.Max(end, address + bytes);
+
+            totalBytes += bytes;
+        }
+
+        // Tables interleaved, which can happen if engines are created simultaneously
+        if (end - start > 2 * totalBytes)
+        {
+            _logger.Info("Engine {0}: search tables aren't contiguous ({1} bytes apart for {2} bytes of tables), skipping huge pages", _id, end - start, totalBytes);
+            return;
+        }
+
+        HugePages.AdviseAndCollapseHugePages(start, end);
+
+        static (nuint Address, nuint Bytes) Block<T>(in PinnedArray<T> table)
+            where T : unmanaged
+        {
+            return ((nuint)table.Pointer, (nuint)table.Length * (nuint)sizeof(T));
+        }
     }
 
     public void Warmup()
