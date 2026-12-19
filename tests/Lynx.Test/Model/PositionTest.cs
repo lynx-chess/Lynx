@@ -737,6 +737,53 @@ public unsafe class PositionTest
     }
 
     /// <summary>
+    /// 8   . . . . . . . k
+    /// 7   . . . . . . . .
+    /// 6   . . p . . . . .
+    /// 5   . . N . . . . .
+    /// 4   . P . . . . . .
+    /// 3   . . . . . . . .
+    /// 2   . . . . . . . .
+    /// 1   . . . . . . . K
+    ///     a b c d e f g h
+    /// </summary>
+    [TestCase("7k/8/2p5/2N5/1P6/8/8/7K w - - 0 1", 8, 1, 0, Description = "Outpost, blocked enemy pawn can't attack it")]
+    [TestCase("7k/8/8/1p6/2n5/2P5/8/7K b - - 0 1", 8, 1, 0, Description = "Previous one mirrored")]
+    [TestCase("7k/8/8/N7/1P6/8/8/7K w - - 0 1", 4, 1, 0, Description = "Outpost, A file")]
+    [TestCase("7k/8/8/1p6/n7/8/8/7K b - - 0 1", 4, 1, 0, Description = "Previous one mirrored")]
+    [TestCase("7k/8/8/2NP4/1P6/8/8/7K w - - 0 1", 8, 1, 0, Description = "Outpost that reaches another outpost (e6), only the first one counts")]
+    [TestCase("7k/8/8/1p6/2np4/8/8/7K b - - 0 1", 8, 1, 0, Description = "Previous one mirrored")]
+    [TestCase("7k/3p4/8/2N5/1P6/8/8/7K w - - 0 1", 7, 0, 0, Description = "Attackable by an enemy pawn after d7d6")]
+    [TestCase("7k/8/8/1p6/2n5/8/3P4/7K b - - 0 1", 7, 0, 0, Description = "Previous one mirrored")]
+    [TestCase("7k/8/8/2N5/8/8/8/7K w - - 0 1", 8, 0, 0, Description = "Not protected by a pawn")]
+    [TestCase("7k/8/8/8/2n5/8/8/7K b - - 0 1", 8, 0, 0, Description = "Previous one mirrored")]
+    [TestCase("7k/8/8/8/8/2N5/1P6/7K w - - 0 1", 8, 0, 0, Description = "Protected by a pawn, but in the 3rd rank")]
+    [TestCase("7k/1p6/2n5/8/8/8/8/7K b - - 0 1", 8, 0, 0, Description = "Previous one mirrored")]
+    [TestCase("7k/2N5/1P6/8/8/8/8/7K w - - 0 1", 6, 0, 0, Description = "Protected by a pawn, but in the 7th rank")]
+    [TestCase("7k/8/8/8/8/1p6/2n5/7K b - - 0 1", 6, 0, 0, Description = "Previous one mirrored")]
+    [TestCase("7k/8/8/8/1P6/3N4/8/7K w - - 0 1", 7, 0, 1, Description = "Reachable outpost, c5")]
+    [TestCase("7k/8/3n4/1p6/8/8/8/7K b - - 0 1", 7, 0, 1, Description = "Previous one mirrored")]
+    [TestCase("7k/8/8/2B5/1P6/3N4/8/7K w - - 0 1", 7, 0, 0, Description = "Reachable outpost, but occupied by our own bishop")]
+    [TestCase("7k/8/3n4/1p6/2b5/8/8/7K b - - 0 1", 7, 0, 0, Description = "Previous one mirrored")]
+    public void StaticEvaluation_KnightOutposts(string fen, int mobilityCount, int outpostCount, int reachableOutpostCount)
+    {
+        Position position = new Position(fen);
+        int evaluation = AdditionalPieceEvaluation(position, Piece.N)
+            - AdditionalPieceEvaluation(position, Piece.n);
+
+        if (position.Side == Side.Black)
+        {
+            evaluation = -evaluation;
+        }
+
+        var expectedEvaluation = UnpackMG(KnightMobilityBonus[mobilityCount])
+            + (outpostCount * UnpackMG(KnightOutpostBonus))
+            + (reachableOutpostCount * UnpackMG(KnightReachableOutpostBonus));
+
+        Assert.AreEqual(expectedEvaluation, evaluation);
+    }
+
+    /// <summary>
     /// 8   n . . . k . . .
     /// 7   . p . . . . . .
     /// 6   . . . . . . . .
