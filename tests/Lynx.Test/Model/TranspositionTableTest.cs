@@ -36,13 +36,22 @@ public class TranspositionTableTests
         var position = new Position(Constants.InitialPositionFEN);
         var transpositionTable = new TranspositionTable();
 
-        var staticEval = position.StaticEvaluation().Score;
+        try
+        {
+            transpositionTable.Clear();
 
-        transpositionTable.RecordHash(position, halfMovesWithoutCaptureOrPawnMove: 0, staticEval, depth: 5, ply: 3, score: recordedEval, nodeType: recordNodeType, false, move: recordNodeType != NodeType.Alpha ? 1234 : null);
+            var staticEval = position.StaticEvaluation().Score;
 
-        Assert.True(transpositionTable.ProbeHash(position, halfMovesWithoutCaptureOrPawnMove: 0, ply: 3, out var ttEntry));
-        Assert.AreEqual(expectedProbeEval, ttEntry.Score);
-        Assert.AreEqual(staticEval, ttEntry.StaticEval);
+            transpositionTable.RecordHash(position, halfMovesWithoutCaptureOrPawnMove: 0, staticEval, depth: 5, ply: 3, score: recordedEval, nodeType: recordNodeType, false, move: recordNodeType != NodeType.Alpha ? 1234 : null);
+
+            Assert.True(transpositionTable.ProbeHash(position, halfMovesWithoutCaptureOrPawnMove: 0, ply: 3, out var ttEntry));
+            Assert.AreEqual(expectedProbeEval, ttEntry.Score);
+            Assert.AreEqual(staticEval, ttEntry.StaticEval);
+        }
+        finally
+        {
+            transpositionTable.Release();
+        }
     }
 
     [TestCase(CheckMateBaseEvaluation - 8)]

@@ -165,6 +165,30 @@ public static class BitboardExtensions
             : board.ShiftDownRightAndLeft();
     }
 
+    /// <summary>
+    /// Sets all the squares above the ones in <paramref name="board"/>
+    /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static Bitboard FillUp(this Bitboard board)
+    {
+        board |= board >> 8;
+        board |= board >> 16;
+
+        return board | (board >> 32);
+    }
+
+    /// <summary>
+    /// Sets all the squares below the ones in <paramref name="board"/>
+    /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static Bitboard FillDown(this Bitboard board)
+    {
+        board |= board << 8;
+        board |= board << 16;
+
+        return board | (board << 32);
+    }
+
     #region Static methods
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
