@@ -366,7 +366,7 @@ public unsafe class MovePickerTest : BaseTest
     private static List<(Move Move, int Score)> SortAlreadyGeneratedMoves(Engine engine, Position position, Move[] generatedMoves, ShortMove ttMove)
     {
         var moves = generatedMoves.ToArray();
-        var scores = moves.Select(move => engine.ScoreNoisyMove(position, move, ttMove)).ToArray();
+        var scores = moves.Select(move => engine.ScoreMove(position, move, ply: 0, oppositeSideAttacks: 0, ttMove)).ToArray();
 
         var result = new List<(Move, int)>(moves.Length);
 

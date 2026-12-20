@@ -174,7 +174,7 @@ internal unsafe ref struct MovePicker
                             nextThreshold = EvaluationConstants.GoodCaptureMoveCutoff;
                         }
 
-                        if (TrySelectNext(nextThreshold, out move, out score))
+                        if (TrySelectNext(position, nextThreshold, out move, out score))
                         {
                             return true;
                         }
@@ -239,7 +239,7 @@ internal unsafe ref struct MovePicker
                     }
                 case Stage.BadNoisyMovesStage:
                     {
-                        if (TrySelectNext(int.MinValue, out move, out score))
+                        if (TrySelectNext(position, int.MinValue, out move, out score))
                         {
                             return true;
                         }
@@ -298,7 +298,7 @@ internal unsafe ref struct MovePicker
                     }
                 case Stage.QuietMovesStage:
                     {
-                        if (TrySelectNext(int.MinValue, out move, out score))
+                        if (TrySelectNext(position, int.MinValue, out move, out score))
                         {
                             return true;
                         }
@@ -372,7 +372,7 @@ internal unsafe ref struct MovePicker
         return kept;
     }
 
-    private bool TrySelectNext(int minScore, out Move move, out int score)
+    private bool TrySelectNext(Position position, int minScore, out Move move, out int score)
     {
         ref var movesRef = ref *_moves;
         ref var scoresRef = ref *_moveScores;
@@ -387,6 +387,18 @@ internal unsafe ref struct MovePicker
             // There's no need to sort all the moves since most of them don't get checked anyway
             // So just find the first unsearched one with the best score and try it
             var bestIndex = IndexOfFirstMax(new ReadOnlySpan<int>(_moveScores, _bufferLength), moveIndex, count);
+
+            // All/most noisy moves are scored as if they were good ones, we distinguish good and bad captures here.
+            // Doing that before swapping keeps the order.
+            ref var bestScore = ref Unsafe.Add(ref scoresRef, bestIndex);
+            if (bestScore > EvaluationConstants.GoodCaptureMoveCutoff
+                && bestScore != EvaluationConstants.TTMoveScoreValue
+                && !IsGoodNoisyMove(position, Unsafe.Add(ref movesRef, bestIndex)))
+            {
+                bestScore -= EvaluationConstants.GoodCaptureMoveBaseScoreValue - EvaluationConstants.BadCaptureMoveBaseScoreValue;
+
+                continue;
+            }
 
             // Swap only once, at the end: perf improvement over original implementation
             if (bestIndex != moveIndex)
@@ -426,6 +438,20 @@ internal unsafe ref struct MovePicker
         score = default;
 
         return false;
+    }
+
+    /// <summary>
+    /// Only meant to be used for captures and queen promotions
+    /// </summary>
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static bool IsGoodNoisyMove(Position position, Move move)
+    {
+        if (move.PromotedPiece() != default)
+        {
+            return move.CapturedPiece() != (int)Piece.None || SEE.HasPositiveScore(position, move);
+        }
+
+        return move.IsEnPassant() || SEE.IsGoodCapture(position, move);
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]

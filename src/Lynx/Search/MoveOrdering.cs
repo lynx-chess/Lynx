@@ -122,6 +122,9 @@ public sealed partial class Engine
         return score;
     }
 
+    /// <summary>
+    /// Returns the score evaluation of a noisy move without using <see cref="SEE"/>: all captures and queen promotions are considered good captures
+    /// </summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     internal int ScoreNoisyMove(Position position, Move move, ShortMove bestMoveTTCandidate = default)
     {
@@ -143,23 +146,16 @@ public sealed partial class Engine
                 return QueenPromotionWithCaptureBaseValue + capturedPiece;
             }
 
-            return PromotionMoveScoreValue
-                + (SEE.HasPositiveScore(position, move)
-                    ? GoodCaptureMoveBaseScoreValue
-                    : BadCaptureMoveBaseScoreValue);
+            return PromotionMoveScoreValue + GoodCaptureMoveBaseScoreValue;
         }
 
         if (isCapture)
         {
-            var baseCaptureScore = (isPromotion || move.IsEnPassant() || SEE.IsGoodCapture(position, move))
-                ? GoodCaptureMoveBaseScoreValue
-                : BadCaptureMoveBaseScoreValue;
-
             var piece = move.Piece();
             Debug.Assert(capturedPiece != (int)Piece.K && capturedPiece != (int)Piece.k,
                 $"{move.UCIString()} capturing king is generated in position {position.FEN(Game.HalfMovesWithoutCaptureOrPawnMove)}");
 
-            return baseCaptureScore
+            return GoodCaptureMoveBaseScoreValue
                 + SearchTablesPinned.MostValuableVictimLeastValuableAttacker(piece, capturedPiece)
                 //+ EvaluationConstants.MVV_PieceValues[capturedPiece]
                 + CaptureHistoryEntry(piece, move.TargetSquare(), capturedPiece);
