@@ -829,6 +829,16 @@ public unsafe partial class Position
         Debug.Assert((uint)mobility < RookMobilityBonus.Length);
         var packedBonus = EvaluationTablesPinned.RookMobilityBonus[mobility];
 
+        // X-ray mobility
+        const int rookToQueenOffset = (int)Piece.Q - (int)Piece.R;
+        var sameSideRooksAndQueens = PieceBitboards[pieceIndex] | PieceBitboards[pieceIndex + rookToQueenOffset];
+
+        if ((attacks & sameSideRooksAndQueens).NotEmpty())
+        {
+            var xRayAttacks = Attacks.RookAttacks(squareIndex, occupancy & (~sameSideRooksAndQueens)) & (~attacks);
+            packedBonus += RookXRayMobilityBonus * (xRayAttacks & squaresToExcludeFromMobility).CountBits();
+        }
+
         // King ring attacks
         Debug.Assert((uint)oppositeSideKingSquare < KingRing.Length);
         var kingRing = EvaluationTablesPinned.KingRing[oppositeSideKingSquare];

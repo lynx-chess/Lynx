@@ -620,8 +620,38 @@ public unsafe class PositionTest
             (-2 * UnpackMG(OpenFileRookBonus[0][openFile]))
             + (-2 * UnpackMG(OpenFileRookEnemyBonus[0][openFile]))
             + UnpackMG(RookMobilityBonus[rookMobilitySideToMove])
-            - UnpackMG(RookMobilityBonus[rookMobilitySideNotToMove]),
+            - UnpackMG(RookMobilityBonus[rookMobilitySideNotToMove])
+            - (5 * UnpackMG(RookXRayMobilityBonus)),    // Squares that the 8th rank rook sees through the other one
             evaluation);
+    }
+
+    [TestCase("7k/8/8/8/8/8/R7/R5K1 w - - 0 1", new[] { 14, 7 }, 6, Description = "Doubled rooks, the one behind sees through the other one")]
+    [TestCase("r5k1/r7/8/8/8/8/8/7K b - - 0 1", new[] { 14, 7 }, 6, Description = "Previous one mirrored")]
+    [TestCase("7k/8/8/1p6/8/8/R7/R5K1 w - - 0 1", new[] { 13, 7 }, 5, Description = "a4 is attacked by an enemy pawn")]
+    [TestCase("r5k1/r7/8/8/1P6/8/8/7K b - - 0 1", new[] { 13, 7 }, 5, Description = "Previous one mirrored")]
+    [TestCase("7k/8/8/8/8/8/Q7/R5K1 w - - 0 1", new[] { 7 }, 6, Description = "Rook behind the queen")]
+    [TestCase("r5k1/q7/8/8/8/8/8/7K b - - 0 1", new[] { 7 }, 6, Description = "Previous one mirrored")]
+    [TestCase("7k/8/8/8/8/8/R7/Q5K1 w - - 0 1", new[] { 14 }, 0, Description = "Rook in front of the queen, nothing behind it")]
+    [TestCase("q5k1/r7/8/8/8/8/8/7K b - - 0 1", new[] { 14 }, 0, Description = "Previous one mirrored")]
+    [TestCase("7k/8/8/8/8/8/N7/R5K1 w - - 0 1", new[] { 7 }, 0, Description = "Rook behind a knight")]
+    [TestCase("r5k1/n7/8/8/8/8/8/7K b - - 0 1", new[] { 7 }, 0, Description = "Previous one mirrored")]
+    public void StaticEvaluation_RookXRayMobility(string fen, int[] rookMobilityCounts, int xRayMobilityCount)
+    {
+        var position = new Position(fen);
+
+        var expectedEvaluation = RookXRayMobilityBonus * xRayMobilityCount;
+
+        foreach (var mobilityCount in rookMobilityCounts)
+        {
+            expectedEvaluation += RookMobilityBonus[mobilityCount] + OpenFileRookBonus[0][0] + OpenFileRookEnemyBonus[0][0];
+        }
+
+        if (rookMobilityCounts.Length == 2)
+        {
+            expectedEvaluation += ConnectedRooksBonus[0] + ConnectedRooksBonus[1];
+        }
+
+        Assert.AreEqual(UnpackMG(expectedEvaluation), AdditionalPieceEvaluation(position, position.Side == Side.White ? Piece.R : Piece.r));
     }
 
     /// <summary>
