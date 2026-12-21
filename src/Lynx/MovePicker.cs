@@ -84,7 +84,7 @@ internal unsafe ref struct MovePicker
             var side = (int)position.Side;
             _oppositeSideKing = (int)Piece.K + Utils.PieceOffset(side);
 
-            var _oppositeSideKingSquare = position.PieceBitboards[_oppositeSideKing].GetLS1BIndex();
+            var _oppositeSideKingSquare = position.PieceBitboard(_oppositeSideKing).GetLS1BIndex();
             var checkers = position.AllSideAttackersTo(_oppositeSideKingSquare, side);
 
             Debug.Assert(checkers.NotEmpty(), "Not in check");

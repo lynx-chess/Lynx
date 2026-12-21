@@ -296,7 +296,7 @@ public sealed class Game : IDisposable
     /// Implementation inspired by Stockfish, Stormphrax and Viridithas
     /// </summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public unsafe bool HasUpcomingRepetition()
+    public bool HasUpcomingRepetition()
     {
         var end = Math.Min(HalfMovesWithoutCaptureOrPawnMove, _positionHashHistoryPointer - 1 - _lastNullMoveHashHistoryPointer);
 
@@ -305,7 +305,7 @@ public sealed class Game : IDisposable
             return false;
         }
 
-        var occupancy = CurrentPosition.OccupancyBitboards[(int)Side.Both];
+        var occupancy = CurrentPosition.Occupancy;
 
         ref var current = ref Unsafe.Add(ref MemoryMarshal.GetArrayDataReference(_positionHashHistory), _positionHashHistoryPointer - 1);
 

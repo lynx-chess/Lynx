@@ -148,7 +148,7 @@ public static unsafe class ZobristTable
 
         for (int pieceIndex = 0; pieceIndex < 12; ++pieceIndex)
         {
-            var bitboard = position.PieceBitboards[pieceIndex];
+            var bitboard = position.PieceBitboard(pieceIndex);
 
             while (bitboard.NotEmpty())
             {
@@ -186,7 +186,7 @@ public static unsafe class ZobristTable
     {
         ulong pawnKingHash = 0;
 
-        var whitePawns = position.PieceBitboards[(int)Piece.P];
+        var whitePawns = position.PieceBitboard((int)Piece.P);
         while (whitePawns.NotEmpty())
         {
             whitePawns = whitePawns.WithoutLS1B(out var pieceSquareIndex);
@@ -194,7 +194,7 @@ public static unsafe class ZobristTable
             pawnKingHash ^= PieceHash(pieceSquareIndex, (int)Piece.P);
         }
 
-        var blackPawns = position.PieceBitboards[(int)Piece.p];
+        var blackPawns = position.PieceBitboard((int)Piece.p);
         while (blackPawns.NotEmpty())
         {
             blackPawns = blackPawns.WithoutLS1B(out var pieceSquareIndex);
@@ -202,10 +202,10 @@ public static unsafe class ZobristTable
             pawnKingHash ^= PieceHash(pieceSquareIndex, (int)Piece.p);
         }
 
-        var whiteKing = position.PieceBitboards[(int)Piece.K].GetLS1BIndex();
+        var whiteKing = position.WhiteKingSquare;
         pawnKingHash ^= PieceHash(whiteKing, (int)Piece.K);
 
-        var blackKing = position.PieceBitboards[(int)Piece.k].GetLS1BIndex();
+        var blackKing = position.BlackKingSquare;
         pawnKingHash ^= PieceHash(blackKing, (int)Piece.k);
 
         return pawnKingHash;
@@ -221,7 +221,7 @@ public static unsafe class ZobristTable
 
         for (int pieceIndex = start; pieceIndex < end; ++pieceIndex)
         {
-            var bitboard = position.PieceBitboards[pieceIndex];
+            var bitboard = position.PieceBitboard(pieceIndex);
 
             while (bitboard.NotEmpty())
             {
@@ -241,7 +241,7 @@ public static unsafe class ZobristTable
 
         for (int pieceIndex = (int)Piece.N; pieceIndex <= (int)Piece.B; ++pieceIndex)
         {
-            var whiteBitboard = position.PieceBitboards[pieceIndex];
+            var whiteBitboard = position.PieceBitboard(pieceIndex);
             while (whiteBitboard.NotEmpty())
             {
                 whiteBitboard = whiteBitboard.WithoutLS1B(out var pieceSquareIndex);
@@ -249,7 +249,7 @@ public static unsafe class ZobristTable
                 minorHash ^= PieceHash(pieceSquareIndex, pieceIndex);
             }
 
-            var blackBitboard = position.PieceBitboards[pieceIndex + 6];
+            var blackBitboard = position.PieceBitboard(pieceIndex + 6);
             while (blackBitboard.NotEmpty())
             {
                 blackBitboard = blackBitboard.WithoutLS1B(out var pieceSquareIndex);
@@ -268,14 +268,14 @@ public static unsafe class ZobristTable
 
         for (int pieceIndex = (int)Piece.R; pieceIndex <= (int)Piece.Q; ++pieceIndex)
         {
-            var whiteBitboard = position.PieceBitboards[pieceIndex];
+            var whiteBitboard = position.PieceBitboard(pieceIndex);
             while (whiteBitboard.NotEmpty())
             {
                 whiteBitboard = whiteBitboard.WithoutLS1B(out var pieceSquareIndex);
                 majorHash ^= PieceHash(pieceSquareIndex, pieceIndex);
             }
 
-            var blackBitboard = position.PieceBitboards[pieceIndex + 6];
+            var blackBitboard = position.PieceBitboard(pieceIndex + 6);
             while (blackBitboard.NotEmpty())
             {
                 blackBitboard = blackBitboard.WithoutLS1B(out var pieceSquareIndex);

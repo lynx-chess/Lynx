@@ -59,7 +59,7 @@ public static unsafe class SEE
 
         var targetSquare = move.TargetSquare();
 
-        var occupancy = position.OccupancyBitboards[(int)Side.Both]
+        var occupancy = position.Occupancy
             ^ BitboardExtensions.SquareBit(move.SourceSquare())
             ^ BitboardExtensions.SquareBit(targetSquare);
 
@@ -73,7 +73,7 @@ public static unsafe class SEE
 
         while (true)
         {
-            var ourAttackers = attackers & position.OccupancyBitboards[us];
+            var ourAttackers = attackers & position.SideOccupancy(us);
 
             if (ourAttackers.Empty())
             {
@@ -103,7 +103,7 @@ public static unsafe class SEE
             {
                 // Our only attacker is our king, but the opponent still has defenders
                 if ((nextPiece == (int)Piece.K)
-                    && (attackers & position.OccupancyBitboards[us]).NotEmpty())
+                    && (attackers & position.SideOccupancy(us)).NotEmpty())
                 {
                     us = Utils.OppositeSide(us);
                 }
@@ -145,7 +145,7 @@ public static unsafe class SEE
 
         var targetSquare = move.TargetSquare();
 
-        var occupancy = position.OccupancyBitboards[(int)Side.Both]
+        var occupancy = position.Occupancy
             ^ BitboardExtensions.SquareBit(move.SourceSquare())
             ^ BitboardExtensions.SquareBit(targetSquare);
 
@@ -159,7 +159,7 @@ public static unsafe class SEE
 
         while (true)
         {
-            var ourAttackers = attackers & position.OccupancyBitboards[us];
+            var ourAttackers = attackers & position.SideOccupancy(us);
 
             if (ourAttackers.Empty())
             {
@@ -189,7 +189,7 @@ public static unsafe class SEE
             {
                 // Our only attacker is our king, but the opponent still has defenders
                 if ((nextPiece == (int)Piece.K)
-                    && (attackers & position.OccupancyBitboards[us]).NotEmpty())
+                    && (attackers & position.SideOccupancy(us)).NotEmpty())
                 {
                     us = Utils.OppositeSide(us);
                 }
@@ -226,14 +226,15 @@ public static unsafe class SEE
     /// <summary>
     /// Returns only <see cref="Side.White"/> pieces
     /// </summary>
+    /// <param name="attackers"><paramref name="color"/> attackers only, so no color filtering is needed here</param>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private static int PopLeastValuableAttacker(Position position, ref Bitboard occupancy, Bitboard attackers, int color)
     {
-        var offset = Utils.PieceOffset(color);
+        Debug.Assert((attackers & ~position.SideOccupancy(color)).Empty());
 
         for (int i = 0; i < 6; ++i)
         {
-            var board = attackers & position.PieceBitboards[i + offset];
+            var board = attackers & position.PieceTypeBitboard(i);
 
             if (board.NotEmpty())
             {

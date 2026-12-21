@@ -17,17 +17,20 @@ public static class FENParser
             'A', 'B', 'C', 'D', 'E', 'F', 'G', 'H',
             'a', 'b', 'c', 'd', 'e', 'f', 'g', 'h');
 
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static ParseFENResult ParseFEN(ReadOnlySpan<char> fen, Span<Bitboard> pieceBitboards, Span<Bitboard> occupancyBitboards, Span<int> board)
+    public static ParseFENResult ParseFEN(ReadOnlySpan<char> fen, Span<Bitboard> pieceTypeBitboards, Span<Bitboard> colorBitboards, Span<int> board)
     {
-        Debug.Assert(pieceBitboards.Length == Position.PieceBitboardsLength);
-        Debug.Assert(occupancyBitboards.Length == Position.OccupancyBitboardsLength);
+        Debug.Assert(pieceTypeBitboards.Length == Position.PieceTypeBitboardsLength);
+        Debug.Assert(colorBitboards.Length == Position.ColorBitboardsLength);
         Debug.Assert(board.Length == Position.BoardLength);
 
         fen = fen.Trim();
 
+        // One bitboard per colored piece, used while parsing
+        Span<Bitboard> pieceBitboards = stackalloc Bitboard[Position.PieceCount];
         pieceBitboards.Clear();
-        occupancyBitboards.Clear();
+
+        pieceTypeBitboards.Clear();
+        colorBitboards.Clear();
         board.Fill((int)Piece.None);
 
         bool success;
@@ -40,7 +43,7 @@ public static class FENParser
 
         try
         {
-            ParseBoard(fen, pieceBitboards, occupancyBitboards, board);
+            ParseBoard(fen, pieceBitboards, pieceTypeBitboards, colorBitboards, board);
 
             var unparsedStringAsSpan = fen[fen.IndexOf(' ')..];
             Span<Range> parts = stackalloc Range[5];
@@ -96,7 +99,7 @@ public static class FENParser
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private static void ParseBoard(ReadOnlySpan<char> fen, Span<Bitboard> pieceBitboards, Span<Bitboard> occupancyBitboards, Span<int> board)
+    private static void ParseBoard(ReadOnlySpan<char> fen, Span<Bitboard> pieceBitboards, Span<Bitboard> pieceTypeBitboards, Span<Bitboard> colorBitboards, Span<int> board)
     {
         var rankIndex = 0;
         var end = fen.IndexOf('/');
@@ -114,14 +117,16 @@ public static class FENParser
 
         ParseBoardSection(pieceBitboards, board, rankIndex, fen[..fen.IndexOf(' ')]);
 
-        // Populate occupancies
-        for (int piece = (int)Piece.P; piece <= (int)Piece.K; ++piece)
+        // Populate piece types and colors
+        for (int pieceType = (int)PieceType.Pawn; pieceType <= (int)PieceType.King; ++pieceType)
         {
-            occupancyBitboards[(int)Side.White] |= pieceBitboards[piece];
-            occupancyBitboards[(int)Side.Black] |= pieceBitboards[piece + 6];
-        }
+            var whitePieces = pieceBitboards[pieceType];
+            var blackPieces = pieceBitboards[pieceType + 6];
 
-        occupancyBitboards[(int)Side.Both] = occupancyBitboards[(int)Side.White] | occupancyBitboards[(int)Side.Black];
+            pieceTypeBitboards[pieceType] = whitePieces | blackPieces;
+            colorBitboards[(int)Side.White] |= whitePieces;
+            colorBitboards[(int)Side.Black] |= blackPieces;
+        }
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         static void ParseBoardSection(Span<Bitboard> pieceBitboards, Span<int> board, int rankIndex, ReadOnlySpan<char> boardfenSection)
@@ -177,7 +182,7 @@ public static class FENParser
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private static CastlingData ParseStandardChessCastlingRights(ReadOnlySpan<char> castlingChars, ReadOnlySpan<Bitboard> pieceBitboards, out byte castlingRights)
+    private static CastlingData ParseStandardChessCastlingRights(ReadOnlySpan<char> castlingChars, scoped ReadOnlySpan<Bitboard> pieceBitboards, out byte castlingRights)
     {
         if (castlingChars.ContainsAny(_DFRCCastlingRightsChars))
         {
@@ -266,7 +271,7 @@ public static class FENParser
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private static CastlingData ParseDFRCCastlingRights(ReadOnlySpan<char> castlingChars, ReadOnlySpan<Bitboard> pieceBitboards, out byte castlingRights)
+    private static CastlingData ParseDFRCCastlingRights(ReadOnlySpan<char> castlingChars, scoped ReadOnlySpan<Bitboard> pieceBitboards, out byte castlingRights)
     {
         // X-FEN uses KQkq notation when not ambiguous, with the letters referring to "the outermost rook of the affected side"
 
@@ -474,7 +479,7 @@ public static class FENParser
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private static (BoardSquare EnPassant, bool Success) ParseEnPassant(ReadOnlySpan<char> enPassantSpan, ReadOnlySpan<Bitboard> PieceBitboards, Side side)
+    private static (BoardSquare EnPassant, bool Success) ParseEnPassant(ReadOnlySpan<char> enPassantSpan, ReadOnlySpan<Bitboard> pieceBitboards, Side side)
     {
         bool success = true;
         BoardSquare enPassant = BoardSquare.noSquare;
@@ -490,7 +495,7 @@ public static class FENParser
                 var pawnOffset = ((int)side << 4) - 8; // side == Side.White ? +8 : -8
                 var pawnSquare = (int)enPassant + pawnOffset;
 
-                var pawnBitboard = PieceBitboards[(int)Piece.P + Utils.PieceOffset(Utils.OppositeSide((int)side))];
+                var pawnBitboard = pieceBitboards[(int)Piece.P + Utils.PieceOffset(Utils.OppositeSide((int)side))];
 
                 if (!pawnBitboard.GetBit(pawnSquare))
                 {
