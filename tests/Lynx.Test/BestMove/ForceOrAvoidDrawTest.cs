@@ -41,7 +41,7 @@ public class ForceOrAvoidDrawTest : BaseTest
             .Setup(m => m.WriteAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()))
             .Returns(ValueTask.CompletedTask);
 
-        var engine = new Engine(mock.Object);
+        var engine = GetEngine(mock.Object);
         engine.SetGame(new Game(fen));
 
         var repeatedMoves = new List<Move>
@@ -88,7 +88,7 @@ public class ForceOrAvoidDrawTest : BaseTest
             .Setup(m => m.WriteAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()))
             .Returns(ValueTask.CompletedTask);
 
-        var engine = new Engine(mock.Object);
+        var engine = GetEngine(mock.Object);
         engine.SetGame(new Game(fen));
 
         var repeatedMoves = new List<Move>
@@ -139,7 +139,7 @@ public class ForceOrAvoidDrawTest : BaseTest
             .Setup(m => m.WriteAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()))
             .Returns(ValueTask.CompletedTask);
 
-        var engine = new Engine(mock.Object);
+        var engine = GetEngine(mock.Object);
         engine.SetGame(new Game(fen));
 
         var nonCaptureOrPawnMoveMoves = new List<Move>
@@ -187,7 +187,7 @@ public class ForceOrAvoidDrawTest : BaseTest
             .Setup(m => m.WriteAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()))
             .Returns(ValueTask.CompletedTask);
 
-        var engine = new Engine(mock.Object);
+        var engine = GetEngine(mock.Object);
         engine.SetGame(new Game(fen));
 
         var nonCaptureOrPawnMoveMoves = new List<Move>

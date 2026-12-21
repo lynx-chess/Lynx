@@ -42,15 +42,50 @@ public static class EvaluationConstants
 
     static unsafe EvaluationConstants()
     {
-        var quietReductions = LMRReductions[0] = new int[Configuration.EngineSettings.MaxDepth + Constants.ArrayDepthMargin][];
-        var noisyReductions = LMRReductions[1] = new int[Configuration.EngineSettings.MaxDepth + Constants.ArrayDepthMargin][];
+        var depthCount = HistoryBonus.Length;
 
-        for (int searchDepth = 1; searchDepth < Configuration.EngineSettings.MaxDepth + Constants.ArrayDepthMargin; ++searchDepth)    // Depth > 0 or we'd be in QSearch
+        var quietReductions = LMRReductions[0] = new int[depthCount][];
+        var noisyReductions = LMRReductions[1] = new int[depthCount][];
+
+        for (int searchDepth = 1; searchDepth < depthCount; ++searchDepth)    // Depth > 0 or we'd be in QSearch
         {
-            var clampedDepth = Math.Min(searchDepth, Configuration.EngineSettings.MaxDepth);
-
             quietReductions[searchDepth] = new int[Constants.MaxNumberOfPseudolegalMovesInAPosition];
             noisyReductions[searchDepth] = new int[Constants.MaxNumberOfPseudolegalMovesInAPosition];
+        }
+
+        CalculateSearchTables();
+
+        for (int square = 0; square < 64; ++square)
+        {
+            KingRing[square] = Attacks.KingAttacks[square];
+
+            var rank = Constants.Rank(square);
+
+            if (rank == 0)
+            {
+                KingRing[square] |= KingRing[square].ShiftUp();
+            }
+            else if (rank == 7)
+            {
+                KingRing[square] |= KingRing[square].ShiftDown();
+            }
+        }
+    }
+
+    /// <summary>
+    /// Fills <see cref="LMRReductions"/>, <see cref="HistoryBonus"/> and <see cref="HistoryMalus"/> from <see cref="Configuration.EngineSettings"/>,
+    /// overwriting the existing arrays.
+    /// Called again when those settings change at runtime, see <see cref="SearchTablesPinned.Refresh"/>
+    /// </summary>
+    internal static void CalculateSearchTables()
+    {
+        var quietReductions = LMRReductions[0];
+        var noisyReductions = LMRReductions[1];
+
+        // Arrays' length instead of the current MaxDepth: tables are allocated once
+        for (int searchDepth = 1; searchDepth < HistoryBonus.Length; ++searchDepth)    // Depth > 0 or we'd be in QSearch
+        {
+            var clampedDepth = Math.Min(searchDepth, Configuration.EngineSettings.MaxDepth);
 
             for (int movesSearchedCount = 1; movesSearchedCount < Constants.MaxNumberOfPseudolegalMovesInAPosition; ++movesSearchedCount) // movesSearchedCount > 0 or we wouldn't be applying LMR
             {
@@ -74,22 +109,6 @@ public static class EvaluationConstants
                 Configuration.EngineSettings.History_Malus_Constant
                 + (Configuration.EngineSettings.History_Malus_Linear * clampedDepth)
                 + (Configuration.EngineSettings.History_Malus_Quadratic * clampedDepth * clampedDepth));
-        }
-
-        for (int square = 0; square < 64; ++square)
-        {
-            KingRing[square] = Attacks.KingAttacks[square];
-
-            var rank = Constants.Rank(square);
-
-            if (rank == 0)
-            {
-                KingRing[square] |= KingRing[square].ShiftUp();
-            }
-            else if (rank == 7)
-            {
-                KingRing[square] |= KingRing[square].ShiftDown();
-            }
         }
     }
 

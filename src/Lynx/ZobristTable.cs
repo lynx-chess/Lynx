@@ -12,7 +12,7 @@ namespace Lynx;
 /// </summary>
 public static unsafe class ZobristTable
 {
-    private static readonly LynxRandom _random = new(int.MaxValue);
+    private const int RandomSeed = int.MaxValue;
 
     private const int CastleHashesLength = 16;
 
@@ -23,16 +23,21 @@ public static unsafe class ZobristTable
 
     private static readonly ulong* _50mrTable;
 
+    private static readonly int _50mrTableLength;
+
     private static readonly ulong* _castleHashes;
 
 #pragma warning disable CA1810 // Initialize reference type static fields inline
 
     static ZobristTable()
     {
-        _pieceTable = CopyToPinnedArray(InitializeZobristTable());
+        var random = new LynxRandom(RandomSeed);
 
-        _50mrTable = AllocatePinnedArray(Constants.HalfMovesCounterLength, out ulong[] fiftyMovesRuleTable);
-        Initialize50mrTable(fiftyMovesRuleTable);
+        _pieceTable = CopyToPinnedArray(InitializeZobristTable(random));
+
+        _50mrTableLength = Constants.HalfMovesCounterLength;
+        _50mrTable = AllocatePinnedArray(_50mrTableLength, out ulong[] fiftyMovesRuleTable);
+        Initialize50mrTable(fiftyMovesRuleTable, random);
 
         _castleHashes = AllocatePinnedArray(CastleHashesLength, out ulong[] castleHashes);
 
@@ -281,7 +286,19 @@ public static unsafe class ZobristTable
         return majorHash;
     }
 
-    private static ulong[] InitializeZobristTable() => InitializeZobristTable(_random);
+    /// <summary>
+    /// Recalculates the 50 moves rule hashes.
+    /// Needed after a setoption command that affects any of the related SPSA parameters
+    /// </summary>
+    internal static void Refresh50mrTable()
+    {
+        var random = new LynxRandom(RandomSeed);
+
+        // Same values as in the static constructor
+        _ = InitializeZobristTable(random);
+
+        Initialize50mrTable(new Span<ulong>(_50mrTable, _50mrTableLength), random);
+    }
 
     /// <summary>
     /// Initializes Zobrist table (long[64 x 12])
@@ -301,12 +318,12 @@ public static unsafe class ZobristTable
         return zobristTable;
     }
 
-    private static void Initialize50mrTable(ulong[] fiftyMovesRuleTable)
+    private static void Initialize50mrTable(Span<ulong> fiftyMovesRuleTable, LynxRandom random)
     {
-        var initialMoves = Configuration.EngineSettings.TT_50MR_Start;
-        var step = Configuration.EngineSettings.TT_50MR_Step;
+        var initialMoves = Math.Clamp(Configuration.EngineSettings.TT_50MR_Start, 0, fiftyMovesRuleTable.Length);
+        var step = Math.Clamp(Configuration.EngineSettings.TT_50MR_Step, 1, fiftyMovesRuleTable.Length);
 
-        var initialVal = _random.NextUInt64();
+        var initialVal = random.NextUInt64();
         for (int i = 0; i < initialMoves; ++i)
         {
             fiftyMovesRuleTable[i] = initialVal;
@@ -314,7 +331,7 @@ public static unsafe class ZobristTable
 
         for (int i = initialMoves; i < fiftyMovesRuleTable.Length; i += step)
         {
-            var val = _random.NextUInt64();
+            var val = random.NextUInt64();
 
             for (int j = i; j < i + step && j < fiftyMovesRuleTable.Length; ++j)
             {

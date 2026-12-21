@@ -122,11 +122,8 @@ public sealed partial class Engine
         return score;
     }
 
-    /// <summary>
-    /// Returns the score evaluation of a move
-    /// </summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    internal int ScoreMoveQSearch(Position position, Move move, ShortMove bestMoveTTCandidate = default)
+    internal int ScoreNoisyMove(Position position, Move move, ShortMove bestMoveTTCandidate = default)
     {
         if ((ShortMove)move == bestMoveTTCandidate)
         {

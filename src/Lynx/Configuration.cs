@@ -139,7 +139,7 @@ public sealed class EngineSettings
     /// </summary>
     public bool EstimateMultithreadedSearchNPS { get; set; }
 
-    public double SPSA_OB_R_end { get; set; } = 0.02;
+    public double SPSA_OB_R_end { get; set; } = 0.002;
 
     /// <summary>
     /// Time overhead to take into account engine-gui communication process overhead
@@ -311,7 +311,10 @@ public sealed class EngineSettings
     public int NMP_MinDepth { get; set; } = 3;
 
     [SPSA<int>(enabled: false)]
-    public int NMP_Margin { get; set; } = +30;
+    public int NMP_Margin_Constant { get; set; } = +80;
+
+    [SPSA<int>(enabled: false)]
+    public int NMP_Margin_Linear { get; set; } = 5;
 
     [SPSA<int>(enabled: false)]
     public int NMP_BaseDepthReduction { get; set; } = 5;
@@ -337,7 +340,7 @@ public sealed class EngineSettings
     [SPSA<int>(enabled: false)]
     public int RFP_MaxDepth { get; set; } = 9;
 
-    [SPSA<int>(50, 150, 10)]
+    [SPSA<int>(25, 100, 10)]
     public int RFP_Improving_Margin { get; set; } = 45;
 
     [SPSA<int>(50, 150, 10)]

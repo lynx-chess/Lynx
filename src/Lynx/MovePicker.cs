@@ -150,7 +150,7 @@ internal unsafe ref struct MovePicker
 
                         for (int i = 0; i < _count; ++i)
                         {
-                            _moveScores[i] = engine.ScoreMoveQSearch(position, _moves[i], _ttMove);
+                            _moveScores[i] = engine.ScoreNoisyMove(position, _moves[i], _ttMove);
                         }
 
                         PadScores();

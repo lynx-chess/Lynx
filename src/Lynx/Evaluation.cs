@@ -669,6 +669,28 @@ public unsafe partial class Position
 
         evaluationContext.IncreaseKingRingAttacks(pieceSide, kingRingAttacksCount);
 
+        // Knight outposts
+        var isWhite = pieceSide == (int)Side.White;
+
+        var outpostRanks = isWhite
+            ? Constants.WhiteOutpostRanks
+            : Constants.BlackOutpostRanks;
+
+        var currentAndPotentialEnemyPawnAttacks = isWhite
+            ? enemyPawnAttacks.FillDown()
+            : enemyPawnAttacks.FillUp();
+
+        var outposts = outpostRanks & sameSidePawns.PawnAttacks((Side)pieceSide) & ~currentAndPotentialEnemyPawnAttacks;
+
+        if (outposts.GetBit(squareIndex))
+        {
+            packedBonus += KnightOutpostBonus;
+        }
+        else if ((attacks & outposts & ~OccupancyBitboards[pieceSide]).NotEmpty())
+        {
+            packedBonus += KnightReachableOutpostBonus;
+        }
+
         return packedBonus;
     }
 
