@@ -606,17 +606,9 @@ public sealed class Searcher : IDisposable
     public void AdjustPosition(ReadOnlySpan<char> command)
     {
         // Can't update _mainEngine.Game until previous search is completed
-        // Some GUIs wait until a bestmove is sent before sending a new position + go command (cutechess)
-        // but some others don't (WinBoard)
-        // Also waiting for go commands that haven't been picked up by the search thread yet, otherwise the position
-        // could change before their search starts.
-        SpinWait.SpinUntil(() =>
-        {
-            lock (_goCommandStateLock)
-            {
-                return _pendingGoCommands == 0 && !_isProcessingGoCommand;
-            }
-        });
+        // Most GUIs wait until a bestmove is sent before sending a new position + go command (cutechess, fastchess), but some others might not
+        // Also waiting for go commands that haven't been picked up by the search thread yet, otherwise the position could change before their search starts.
+        WaitForGoCommandsToFinish();
 
         _mainEngine.AdjustPosition(command);
 
@@ -624,6 +616,21 @@ public sealed class Searcher : IDisposable
         {
             worker.Engine.AdjustPosition(command);
         }
+    }
+
+    /// <summary>
+    /// Blocks until there's no go command being processed by the search thread, nor waiting to be picked up by it.
+    /// Meant to be invoked only by the listener thread
+    /// </summary>
+    private void WaitForGoCommandsToFinish()
+    {
+        SpinWait.SpinUntil(() =>
+        {
+            lock (_goCommandStateLock)
+            {
+                return _pendingGoCommands == 0 && !_isProcessingGoCommand;
+            }
+        });
     }
 
     /// <summary>
@@ -669,6 +676,11 @@ public sealed class Searcher : IDisposable
 
     public void NewGame()
     {
+        // ucinewgame isn't supposed to arrive in the middle of a search, but hey ¯\_(ツ)_/¯
+        // Stopping the search prevents the engine from crashing in that situation
+        StopSearching();
+        WaitForGoCommandsToFinish();
+
         var sw = Stopwatch.StartNew();
 
         var averageDepth = _mainEngine.AverageDepth;
