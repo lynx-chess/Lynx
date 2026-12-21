@@ -365,6 +365,23 @@ public sealed partial class Engine
                         }
                     }
                 }
+
+                // 🔍 Probcut - we seek a beta cutoff with reduced effort, by attempting a QSearch + reduced depth search on captures and see if that beats beta by a decent margin
+                var probCutBeta = beta + Configuration.EngineSettings.Probcut_BetaMargin;
+
+                if (depth >= Configuration.EngineSettings.Probcut_MinDepth
+                    && Math.Abs(beta) < EvaluationConstants.PositiveCheckmateDetectionLimit
+                    && !(ttHit && ttEntry.Depth > depth - Configuration.EngineSettings.Probcut_DepthReduction
+                            && ttScore < probCutBeta))
+                {
+                    var probCutScore = ProbCut(cancellationToken, position, depth, ply, probCutBeta, staticEval, rawStaticEval, ttPv, cutnode, ttEntry.BestMove,
+                        evaluationContext.AttacksBySide[Utils.OppositeSide((int)position.Side)]);
+
+                    if (probCutScore != EvaluationConstants.NoScore)
+                    {
+                        return probCutScore;
+                    }
+                }
             }
         }
         else
@@ -850,6 +867,81 @@ public sealed partial class Engine
         }
 
         return bestScore;
+    }
+
+    /// <summary>
+    /// 🔍 ProbCut: tries noisy moves whose SEE can cover the distance between <paramref name="staticEval"/> and <paramref name="probCutBeta"/>,
+    /// verifying them with a QSearch first and then with a reduced depth search, both with a zero window around <paramref name="probCutBeta"/>.
+    /// Kept out of <see cref="NegaMax"/>, which already exceeds the number of locals the JIT tracks.
+    /// </summary>
+    /// <returns>The score of the first move that beats <paramref name="probCutBeta"/>, or <see cref="EvaluationConstants.NoScore"/> if none does</returns>
+    [SkipLocalsInit]
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private unsafe int ProbCut(CancellationToken cancellationToken, Position position, int depth, int ply, int probCutBeta, int staticEval, int rawStaticEval,
+        bool ttPv, bool cutnode, ShortMove ttBestMove, Bitboard oppositeSideAttacks)
+    {
+        Move* moves = stackalloc Move[Constants.MaxNumberOfPseudolegalNoisyMovesInAPosition];
+        int* moveScores = stackalloc int[Constants.MaxNumberOfPseudolegalNoisyMovesInAPosition];
+
+        var movePicker = new MovePicker(position, ttBestMove, oppositeSideAttacks, ply, moves, moveScores, Constants.MaxNumberOfPseudolegalNoisyMovesInAPosition, isInCheck: false, capturesOnly: true);
+
+        var seeThreshold = probCutBeta - staticEval;
+        var probCutDepth = depth - Configuration.EngineSettings.Probcut_DepthReduction;
+
+        ref var stack = ref Game.Stack(ply);
+
+        while (movePicker.TryGetNext(this, position, out var move, out _))
+        {
+            if (!SEE.HasPositiveScore(position, move, seeThreshold))
+            {
+                continue;
+            }
+
+            _tt.PrefetchTTEntry(position.NextUniqueIdentifier(move), 0);
+
+            var gameState = position.MakeMove(move);
+
+            if (!position.WasProduceByAValidMove())
+            {
+                position.UnmakeMove(move, gameState);
+                continue;
+            }
+
+            PrefetchPawnEvalEntry(position);
+
+            ++_nodes;
+
+            PrintPreMove(position, ply, move);
+
+            // Since only noisy moves are generated and they're all irreversible, no repetition check is needed
+            var oldHalfMovesWithoutCaptureOrPawnMove = Game.HalfMovesWithoutCaptureOrPawnMove;
+            Game.Update50movesRule(move);
+            Game.AddToPositionHashHistory(position.UniqueIdentifier);
+            stack.Move = move;
+
+            var score = -QuiescenceSearch(cancellationToken, ply + 1, -probCutBeta, -probCutBeta + 1, pvNode: false);
+
+            // QSearch confirms the move holds, verifying it with a reduced depth search
+            if (score >= probCutBeta && probCutDepth > 0)
+            {
+                score = -NegaMax(cancellationToken, probCutDepth, ply + 1, -probCutBeta, -probCutBeta + 1, !cutnode);
+            }
+
+            Game.HalfMovesWithoutCaptureOrPawnMove = oldHalfMovesWithoutCaptureOrPawnMove;
+            Game.RemoveFromPositionHashHistory();
+            position.UnmakeMove(move, gameState);
+
+            PrintMove(position, ply, move, score);
+
+            if (score >= probCutBeta)
+            {
+                _tt.RecordHash(position, Game.HalfMovesWithoutCaptureOrPawnMove, rawStaticEval, probCutDepth + 1, ply, score, NodeType.Beta, ttPv, move);
+
+                return score;
+            }
+        }
+
+        return EvaluationConstants.NoScore;
     }
 
     /// <summary>
