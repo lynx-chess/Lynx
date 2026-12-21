@@ -900,6 +900,19 @@ public unsafe partial class Position
 
         evaluationContext.IncreaseKingRingAttacks(pieceSide, kingRingAttacksCount);
 
+        // Exposed to discovered attack
+        var oppositeSideOffset = Utils.PieceOffset(Utils.OppositeSide(pieceSide));
+        var occupancyWithoutBlockers = occupancy & (~attacks);
+
+        var xRayAttackers =
+            (Attacks.BishopAttacks(squareIndex, occupancyWithoutBlockers) & PieceBitboards[(int)Piece.B + oppositeSideOffset])
+            | (Attacks.RookAttacks(squareIndex, occupancyWithoutBlockers) & PieceBitboards[(int)Piece.R + oppositeSideOffset]);
+
+        if ((xRayAttackers & (~attacks)).NotEmpty())
+        {
+            packedBonus += QueenDiscoveredAttackPenalty;
+        }
+
         return packedBonus;
     }
 

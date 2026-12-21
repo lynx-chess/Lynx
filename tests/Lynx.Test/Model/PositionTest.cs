@@ -943,6 +943,40 @@ public unsafe class PositionTest
         Assert.AreEqual(UnpackMG(expectedEvaluation), evaluation);
     }
 
+    [TestCase("3r3k/8/8/8/8/8/3Q4/6K1 w - - 0 1", 0, Description = "Directly attacked by a rook")]
+    [TestCase("6k1/3q4/8/8/8/8/8/3R3K b - - 0 1", 0, Description = "Previous one mirrored")]
+    [TestCase("3r3k/8/8/3n4/8/8/3Q4/6K1 w - - 0 1", 1, Description = "An enemy piece between the queen and a rook")]
+    [TestCase("6k1/3q4/8/8/3N4/8/8/3R3K b - - 0 1", 1, Description = "Previous one mirrored")]
+    [TestCase("3r3k/8/8/3P4/8/8/3Q4/6K1 w - - 0 1", 1, Description = "One of our pieces between the queen and a rook")]
+    [TestCase("6k1/3q4/8/8/3p4/8/8/3R3K b - - 0 1", 1, Description = "Previous one mirrored")]
+    [TestCase("3r3k/8/3n4/3P4/8/8/3Q4/6K1 w - - 0 1", 0, Description = "Two pieces between the queen and a rook")]
+    [TestCase("6k1/3q4/8/8/3p4/3N4/8/3R3K b - - 0 1", 0, Description = "Previous one mirrored")]
+    [TestCase("7k/8/8/6b1/5P2/8/3Q4/6K1 w - - 0 1", 1, Description = "One piece between the queen and a bishop")]
+    [TestCase("6k1/3q4/8/5p2/6B1/8/8/7K b - - 0 1", 1, Description = "Previous one mirrored")]
+    [TestCase("7k/8/8/6r1/5P2/8/3Q4/6K1 w - - 0 1", 0, Description = "Rook in a diagonal")]
+    [TestCase("6k1/3q4/8/5p2/6R1/8/8/7K b - - 0 1", 0, Description = "Previous one mirrored")]
+    [TestCase("3b3k/8/8/3P4/8/8/3Q4/6K1 w - - 0 1", 0, Description = "Bishop in a file")]
+    [TestCase("6k1/3q4/8/8/3p4/8/8/3B3K b - - 0 1", 0, Description = "Previous one mirrored")]
+    public void StaticEvaluation_QueenDiscoveredAttack(string fen, int discoveredAttackCount)
+    {
+        var position = new Position(fen);
+        var side = (int)position.Side;
+
+        var queen = position.PieceBitboards[(int)Piece.Q + PieceOffset(side)].GetLS1BIndex();
+        var queenAttacks = Attacks.QueenAttacks(queen, position.OccupancyBitboards[(int)Side.Both]);
+
+        var oppositeSideKing = position.PieceBitboards[(int)Piece.K + PieceOffset(OppositeSide(side))].GetLS1BIndex();
+        var kingRingAttacksCount = (queenAttacks & KingRing[oppositeSideKing]).CountBits();
+
+        var mobilityCount = (queenAttacks & ~position.PieceBitboards[(int)Piece.P + PieceOffset(side)]).CountBits();
+
+        var expectedEvaluation = QueenMobilityBonus[mobilityCount]
+            + (QueenKingRingAttacksBonus * kingRingAttacksCount)
+            + (QueenDiscoveredAttackPenalty * discoveredAttackCount);
+
+        Assert.AreEqual(UnpackMG(expectedEvaluation), AdditionalPieceEvaluation(position, (Piece)((int)Piece.Q + PieceOffset(side))));
+    }
+
     /// <summary>
     /// https://github.com/lynx-chess/Lynx/pull/510
     /// </summary>
