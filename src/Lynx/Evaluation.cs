@@ -1,4 +1,4 @@
-﻿using System.Diagnostics;
+using System.Diagnostics;
 using System.Numerics;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
@@ -341,107 +341,7 @@ public unsafe partial class Position
         // Few pieces endgames
         if (gamePhase <= 5)
         {
-            // Pawnless endgames
-            if (totalPawnsCount == 0)
-            {
-                switch (gamePhase)
-                {
-                    case 5:
-                        {
-                            // RB vs R, RN vs R - scale it down due to the chances of it being a draw
-                            if (PieceBitboards[(int)Piece.R].CountBits() == 1 && PieceBitboards[(int)Piece.r].CountBits() == 1)
-                            {
-                                eval >>= 1; // /2
-                            }
-
-                            break;
-                        }
-                    case 4:
-                        {
-                            // Rook vs 2 minors and R vs r should be a draw
-                            if ((PieceBitboards[(int)Piece.R].NotEmpty() && (PieceBitboards[(int)Piece.B] | PieceBitboards[(int)Piece.N]).Empty())
-                                || (PieceBitboards[(int)Piece.r].NotEmpty() && (PieceBitboards[(int)Piece.b] | PieceBitboards[(int)Piece.n]).Empty()))
-                            {
-                                eval >>= 1; // /2
-                            }
-
-                            break;
-                        }
-                    case 3:
-                        {
-                            var winningSideOffset = Utils.PieceOffset(eval >= 0);
-
-                            if (PieceBitboards[(int)Piece.N + winningSideOffset].CountBits() == 2)      // NN vs N, NN vs B
-                            {
-                                return (EvaluationConstants.DrawScore, gamePhase);
-                            }
-
-                            // Rook vs a minor is a draw
-                            // Without rooks, only BB vs N is a win and BN vs N can have some chances
-
-                            eval >>= 1; // /2
-
-                            break;
-                        }
-                    case 2:
-                        {
-                            var whiteKnightsCount = PieceBitboards[(int)Piece.N].CountBits();
-
-                            if (whiteKnightsCount + PieceBitboards[(int)Piece.n].CountBits() == 2            // NN vs -, N vs N
-                                    || whiteKnightsCount + PieceBitboards[(int)Piece.B].CountBits() == 1)    // B vs N, B vs B
-                            {
-                                return (EvaluationConstants.DrawScore, gamePhase);
-                            }
-
-                            break;
-                        }
-                    case 1:
-                    case 0:
-                        {
-                            return (EvaluationConstants.DrawScore, gamePhase);
-                        }
-                }
-            }
-            else
-            {
-                var winningSideOffset = Utils.PieceOffset(eval >= 0);
-
-                if (gamePhase == 1)
-                {
-                    if (PieceBitboards[(int)Piece.B + winningSideOffset].NotEmpty()
-                        && (PieceBitboards[(int)Piece.P + winningSideOffset] & Constants.NotAorH).Empty())
-                    {
-                        if (IsBishopPawnDraw(winningSideOffset))
-                        {
-                            return (EvaluationConstants.DrawScore, gamePhase);
-                        }
-
-                        // We can reduce the rest of positions, i.e. if the king hasn't reached the corner
-                        // This also reduces won positions, but it shouldn't matter
-                        eval >>= 1; // /2
-                    }
-                }
-                else if (gamePhase == 2)
-                {
-                    if (totalPawnsCount == 1)
-                    {
-                        eval >>= 1; // /2
-                    }
-
-                    var whiteBishops = PieceBitboards[(int)Piece.B];
-                    var blackBishops = PieceBitboards[(int)Piece.b];
-
-                    // Opposite color bishop endgame with pawns are even more drawish
-                    if (whiteBishops > 0
-                        && blackBishops > 0
-                        && BoardSquareExtensions.DifferentColor(
-                            whiteBishops.GetLS1BIndex(),
-                            blackBishops.GetLS1BIndex()))
-                    {
-                        eval >>= 1; // /2
-                    }
-                }
-            }
+            eval = FewPiecesEndgameEval(eval, gamePhase, totalPawnsCount);
         }
 
         // Endgame scaling with pawn count, formula yoinked from Sirius
@@ -457,6 +357,116 @@ public unsafe partial class Position
             : -eval;
 
         return (sideEval, gamePhase);
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private int FewPiecesEndgameEval(int eval, int gamePhase, int totalPawnsCount)
+    {
+        Debug.Assert(gamePhase <= 5);
+
+        // Pawnless endgames
+        if (totalPawnsCount == 0)
+        {
+            switch (gamePhase)
+            {
+                case 5:
+                    {
+                        // RB vs R, RN vs R - scale it down due to the chances of it being a draw
+                        if (PieceBitboards[(int)Piece.R].CountBits() == 1 && PieceBitboards[(int)Piece.r].CountBits() == 1)
+                        {
+                            eval >>= 1; // /2
+                        }
+
+                        break;
+                    }
+                case 4:
+                    {
+                        // Rook vs 2 minors and R vs r should be a draw
+                        if ((PieceBitboards[(int)Piece.R].NotEmpty() && (PieceBitboards[(int)Piece.B] | PieceBitboards[(int)Piece.N]).Empty())
+                            || (PieceBitboards[(int)Piece.r].NotEmpty() && (PieceBitboards[(int)Piece.b] | PieceBitboards[(int)Piece.n]).Empty()))
+                        {
+                            eval >>= 1; // /2
+                        }
+
+                        break;
+                    }
+                case 3:
+                    {
+                        var winningSideOffset = Utils.PieceOffset(eval >= 0);
+
+                        if (PieceBitboards[(int)Piece.N + winningSideOffset].CountBits() == 2)      // NN vs N, NN vs B
+                        {
+                            return EvaluationConstants.DrawScore;
+                        }
+
+                        // Rook vs a minor is a draw
+                        // Without rooks, only BB vs N is a win and BN vs N can have some chances
+
+                        eval >>= 1; // /2
+
+                        break;
+                    }
+                case 2:
+                    {
+                        var whiteKnightsCount = PieceBitboards[(int)Piece.N].CountBits();
+
+                        if (whiteKnightsCount + PieceBitboards[(int)Piece.n].CountBits() == 2            // NN vs -, N vs N
+                                || whiteKnightsCount + PieceBitboards[(int)Piece.B].CountBits() == 1)    // B vs N, B vs B
+                        {
+                            return EvaluationConstants.DrawScore;
+                        }
+
+                        break;
+                    }
+                case 1:
+                case 0:
+                    {
+                        return EvaluationConstants.DrawScore;
+                    }
+            }
+        }
+        else
+        {
+            var winningSideOffset = Utils.PieceOffset(eval >= 0);
+
+            if (gamePhase == 1)
+            {
+                if (PieceBitboards[(int)Piece.B + winningSideOffset].NotEmpty()
+                    && (PieceBitboards[(int)Piece.P + winningSideOffset] & Constants.NotAorH).Empty())
+                {
+                    if (IsBishopPawnDraw(winningSideOffset))
+                    {
+                        return EvaluationConstants.DrawScore;
+                    }
+
+                    // We can reduce the rest of positions, i.e. if the king hasn't reached the corner
+                    // This also reduces won positions, but it shouldn't matter
+                    eval >>= 1; // /2
+                }
+            }
+            else if (gamePhase == 2)
+            {
+                if (totalPawnsCount == 1)
+                {
+                    eval >>= 1; // /2
+                }
+
+                var whiteBishops = PieceBitboards[(int)Piece.B];
+                var blackBishops = PieceBitboards[(int)Piece.b];
+
+                // Opposite color bishop endgame with pawns are even more drawish
+                if (whiteBishops > 0
+                    && blackBishops > 0
+                    && BoardSquareExtensions.DifferentColor(
+                        whiteBishops.GetLS1BIndex(),
+                        blackBishops.GetLS1BIndex()))
+                {
+                    eval >>= 1; // /2
+                }
+            }
+        }
+
+        return eval;
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
