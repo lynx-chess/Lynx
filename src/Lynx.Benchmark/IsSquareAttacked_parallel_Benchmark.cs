@@ -23,12 +23,12 @@ namespace Lynx.Benchmark;
 
 public class IsSquareAttacked_parallel_Benchmark : BaseBenchmark
 {
-    private readonly Position[] _positions =
+    private readonly LegacyPosition[] _positions =
         [
-            new Position(Constants.InitialPositionFEN),
-            new Position(Constants.TrickyTestPositionFEN),
-            new Position("rnbqkb1r/pp1p1pPp/8/2p1pP2/1P1P4/3P3P/P1P1P3/RNBQKBNR w KQkq e6 0 1"),
-            new Position("r2q1rk1/ppp2ppp/2n1bn2/2b1p3/3pP3/3P1NPP/PPP1NPB1/R1BQ1RK1 b - - 0 9"),
+            new LegacyPosition(Constants.InitialPositionFEN),
+            new LegacyPosition(Constants.TrickyTestPositionFEN),
+            new LegacyPosition("rnbqkb1r/pp1p1pPp/8/2p1pP2/1P1P4/3P3P/P1P1P3/RNBQKBNR w KQkq e6 0 1"),
+            new LegacyPosition("r2q1rk1/ppp2ppp/2n1bn2/2b1p3/3pP3/3P1NPP/PPP1NPB1/R1BQ1RK1 b - - 0 9"),
         ];
 
     private readonly (Side Side, Bitboard[] PieceBitboards, Bitboard[] OccupancyBitboards)[] _positionArrays;
@@ -38,7 +38,7 @@ public class IsSquareAttacked_parallel_Benchmark : BaseBenchmark
 
     public IsSquareAttacked_parallel_Benchmark()
     {
-        _positionArrays = [.. _positions.Select(position => (position.Side, position.PieceBitboardsSpan().ToArray(), position.OccupancyBitboardsSpan().ToArray()))];
+        _positionArrays = [.. _positions.Select(position => (position.Side, position.PieceBitboards, position.OccupancyBitboards))];
     }
 
     [Benchmark]
@@ -49,7 +49,7 @@ public class IsSquareAttacked_parallel_Benchmark : BaseBenchmark
         {
             for (int squareIndex = 0; squareIndex < 64; ++squareIndex)
             {
-                if (SingleThreadImpl.IsSquaredAttacked_ExternalMethods(squareIndex, position.Side, position.PieceBitboardsSpan(), position.OccupancyBitboardsSpan()))
+                if (SingleThreadImpl.IsSquaredAttacked_ExternalMethods(squareIndex, position.Side, position.PieceBitboards, position.OccupancyBitboards))
                 {
                     b = true;
                 }

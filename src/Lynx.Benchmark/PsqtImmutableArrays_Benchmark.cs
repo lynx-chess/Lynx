@@ -205,7 +205,7 @@ public unsafe class PsqtImmutableArrays_Benchmark : BaseBenchmark
 
     private static int ImmutableArrays_PositionEvaluation(Position position, int piece)
     {
-        var bitboard = position.PieceBitboards[piece];
+        var bitboard = position.PieceBitboard(piece);
         int eval = 0;
 
         while (!bitboard.Empty())
@@ -220,7 +220,7 @@ public unsafe class PsqtImmutableArrays_Benchmark : BaseBenchmark
 
     private static int Arrays_PositionEvaluation(Position position, int piece)
     {
-        var bitboard = position.PieceBitboards[piece];
+        var bitboard = position.PieceBitboard(piece);
         int eval = 0;
 
         while (!bitboard.Empty())

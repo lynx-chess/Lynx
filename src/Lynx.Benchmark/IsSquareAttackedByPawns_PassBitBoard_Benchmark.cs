@@ -36,21 +36,20 @@
  */
 
 using BenchmarkDotNet.Attributes;
-using Lynx.Model;
 using System.Runtime.CompilerServices;
 
 namespace Lynx.Benchmark;
 
 public unsafe class IsSquareAttackedByPawns_PassBitboard_Benchmark : BaseBenchmark
 {
-    private readonly Position[] _positions =
+    private readonly LegacyPosition[] _positions =
     [
-        new Position(Constants.InitialPositionFEN),
-        new Position(Constants.TrickyTestPositionFEN),
-        new Position(Constants.TrickyTestPositionReversedFEN),
-        new Position(Constants.CmkTestPositionFEN),
-        new Position(Constants.ComplexPositionFEN),
-        new Position(Constants.KillerTestPositionFEN),
+        new LegacyPosition(Constants.InitialPositionFEN),
+        new LegacyPosition(Constants.TrickyTestPositionFEN),
+        new LegacyPosition(Constants.TrickyTestPositionReversedFEN),
+        new LegacyPosition(Constants.CmkTestPositionFEN),
+        new LegacyPosition(Constants.ComplexPositionFEN),
+        new LegacyPosition(Constants.KillerTestPositionFEN),
     ];
 
     [Benchmark(Baseline = true)]
@@ -64,7 +63,7 @@ public unsafe class IsSquareAttackedByPawns_PassBitboard_Benchmark : BaseBenchma
                 var sideToMoveInt = (int)position.Side;
                 var offset = Utils.PieceOffset(sideToMoveInt);
 
-                if (IsSquaredAttackedByPawns_PassBitboards(squareIndex, sideToMoveInt, offset, position.PieceBitboardsSpan()))
+                if (IsSquaredAttackedByPawns_PassBitboards(squareIndex, sideToMoveInt, offset, position.PieceBitboards))
                 {
                     b = true;
                 }

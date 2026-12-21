@@ -145,10 +145,11 @@ public class PawnIslandsBenchmark : BaseBenchmark
 
     private static Bitboard WhitePawns(string fen)
     {
-        Span<Bitboard> pieceBitboards = stackalloc Bitboard[Position.PieceBitboardsLength];
-        _ = FENParser.ParseFEN(fen, pieceBitboards, stackalloc Bitboard[Position.OccupancyBitboardsLength], stackalloc int[Position.BoardLength]);
+        Span<Bitboard> pieceTypeBitboards = stackalloc Bitboard[Position.PieceTypeBitboardsLength];
+        Span<Bitboard> colorBitboards = stackalloc Bitboard[Position.ColorBitboardsLength];
+        _ = FENParser.ParseFEN(fen, pieceTypeBitboards, colorBitboards, stackalloc int[Position.BoardLength]);
 
-        return pieceBitboards[(int)Piece.P];
+        return pieceTypeBitboards[(int)PieceType.Pawn] & colorBitboards[(int)Side.White];
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]

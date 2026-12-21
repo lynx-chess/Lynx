@@ -99,7 +99,7 @@ public unsafe class ZobristPositionHash_Benchmark : BaseBenchmark
         {
             for (int pieceIndex = 0; pieceIndex < 12; ++pieceIndex)
             {
-                if (position.PieceBitboards[pieceIndex].GetBit(squareIndex))
+                if (position.PieceBitboard(pieceIndex).GetBit(squareIndex))
                 {
                     positionHash ^= ZobristTable.PieceHash(squareIndex, pieceIndex);
                 }
@@ -119,7 +119,7 @@ public unsafe class ZobristPositionHash_Benchmark : BaseBenchmark
 
         for (int pieceIndex = 0; pieceIndex < 12; ++pieceIndex)
         {
-            var bitboard = position.PieceBitboards[pieceIndex];
+            var bitboard = position.PieceBitboard(pieceIndex);
 
             while (bitboard != default)
             {

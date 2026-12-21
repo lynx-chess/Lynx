@@ -53,8 +53,8 @@ public unsafe class PEXTBenchmark_Benchmark : BaseBenchmark
 
         for (int i = 0; i < 64; ++i)
         {
-            result |= MagicNumbersRookAttacks(i, _position.OccupancyBitboards[0]);
-            result |= MagicNumbersBishopAttacks(i, _position.OccupancyBitboards[0]);
+            result |= MagicNumbersRookAttacks(i, _position.SideOccupancy((int)Side.Black));
+            result |= MagicNumbersBishopAttacks(i, _position.SideOccupancy((int)Side.Black));
         }
 
         return result;
@@ -67,8 +67,8 @@ public unsafe class PEXTBenchmark_Benchmark : BaseBenchmark
 
         for (int i = 0; i < 64; ++i)
         {
-            result |= PEXTRookAttacks(i, _position.OccupancyBitboards[0]);
-            result |= PEXTBishopAttacks(i, _position.OccupancyBitboards[0]);
+            result |= PEXTRookAttacks(i, _position.SideOccupancy((int)Side.Black));
+            result |= PEXTBishopAttacks(i, _position.SideOccupancy((int)Side.Black));
         }
 
         return result;

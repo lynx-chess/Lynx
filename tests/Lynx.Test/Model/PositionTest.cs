@@ -92,38 +92,38 @@ public unsafe class PositionTest
         Assert.AreEqual(position.Castle, clonedPosition.Castle);
         Assert.AreEqual(position.EnPassant, clonedPosition.EnPassant);
 
-        for (int piece = 0; piece < Position.PieceBitboardsLength; ++piece)
+        for (int pieceType = 0; pieceType < Position.PieceTypeBitboardsLength; ++pieceType)
         {
-            Assert.AreEqual(position.PieceBitboards[piece], clonedPosition.PieceBitboards[piece]);
+            Assert.AreEqual(position.PieceTypeBitboards[pieceType], clonedPosition.PieceTypeBitboards[pieceType]);
         }
 
-        for (int occupancy = 0; occupancy < Position.OccupancyBitboardsLength; ++occupancy)
+        for (int color = 0; color < Position.ColorBitboardsLength; ++color)
         {
-            Assert.AreEqual(position.OccupancyBitboards[occupancy], clonedPosition.OccupancyBitboards[occupancy]);
+            Assert.AreEqual(position.ColorBitboards[color], clonedPosition.ColorBitboards[color]);
         }
 
         // Act: modify original, to ensure they're not sharing references to the same memory object
-        for (int piece = 0; piece < Position.PieceBitboardsLength; ++piece)
+        for (int pieceType = 0; pieceType < Position.PieceTypeBitboardsLength; ++pieceType)
         {
-            position.PieceBitboards[piece].ResetLS1B();
-            position.PieceBitboards[piece].SetBit((int)BoardSquare.e5 + piece);
+            position.PieceTypeBitboards[pieceType].ResetLS1B();
+            position.PieceTypeBitboards[pieceType].SetBit((int)BoardSquare.e5 + pieceType);
         }
 
-        for (int occupancy = 0; occupancy < Position.OccupancyBitboardsLength; ++occupancy)
+        for (int color = 0; color < Position.ColorBitboardsLength; ++color)
         {
-            position.OccupancyBitboards[occupancy].ResetLS1B();
-            position.OccupancyBitboards[occupancy].SetBit((int)BoardSquare.g7 + occupancy);
+            position.ColorBitboards[color].ResetLS1B();
+            position.ColorBitboards[color].SetBit((int)BoardSquare.g7 + color);
         }
 
         // Assert
-        for (int piece = 0; piece < Position.PieceBitboardsLength; ++piece)
+        for (int pieceType = 0; pieceType < Position.PieceTypeBitboardsLength; ++pieceType)
         {
-            Assert.AreNotEqual(position.PieceBitboards[piece], clonedPosition.PieceBitboards[piece]);
+            Assert.AreNotEqual(position.PieceTypeBitboards[pieceType], clonedPosition.PieceTypeBitboards[pieceType]);
         }
 
-        for (int occupancy = 0; occupancy < Position.OccupancyBitboardsLength; ++occupancy)
+        for (int color = 0; color < Position.ColorBitboardsLength; ++color)
         {
-            Assert.AreNotEqual(position.OccupancyBitboards[occupancy], clonedPosition.OccupancyBitboards[occupancy]);
+            Assert.AreNotEqual(position.ColorBitboards[color], clonedPosition.ColorBitboards[color]);
         }
     }
 
@@ -457,8 +457,8 @@ public unsafe class PositionTest
             passedPawnsMask = Masks.BlackPassedPawnMasks[(int)square];
         }
 
-        var whiteKingDistance = Constants.ChebyshevDistance[(int)square][position.PieceBitboards[(int)Piece.K].GetLS1BIndex()];
-        var blackKingDistance = Constants.ChebyshevDistance[(int)square][position.PieceBitboards[(int)Piece.k].GetLS1BIndex()];
+        var whiteKingDistance = Constants.ChebyshevDistance[(int)square][position.PieceBitboard((int)Piece.K).GetLS1BIndex()];
+        var blackKingDistance = Constants.ChebyshevDistance[(int)square][position.PieceBitboard((int)Piece.k).GetLS1BIndex()];
 
         var friendlyKingDistance = position.Side == Side.White
             ? whiteKingDistance
@@ -469,7 +469,7 @@ public unsafe class PositionTest
             : whiteKingDistance;
 
         var expectedEval = 0;
-        if ((passedPawnsMask & position.OccupancyBitboards[OppositeSide((int)position.Side)]) == 0)
+        if ((passedPawnsMask & position.SideOccupancy(OppositeSide((int)position.Side))) == 0)
         {
             expectedEval += UnpackMG(PassedPawnNoEnemiesAheadBonus[0][rank]);
             expectedEval += UnpackMG(PassedPawnNoEnemiesAheadEnemyBonus[0][rank]);
@@ -915,20 +915,20 @@ public unsafe class PositionTest
         int evaluation = AdditionalPieceEvaluation(position, Piece.Q)
             - AdditionalPieceEvaluation(position, Piece.q);
 
-        Bitboard whitePawnAttacks = position.PieceBitboards[(int)Piece.P].ShiftUpRight() | position.PieceBitboards[(int)Piece.P].ShiftUpLeft();
-        Bitboard blackPawnAttacks = position.PieceBitboards[(int)Piece.p].ShiftDownRight() | position.PieceBitboards[(int)Piece.p].ShiftDownLeft();
+        Bitboard whitePawnAttacks = position.PieceBitboard((int)Piece.P).ShiftUpRight() | position.PieceBitboard((int)Piece.P).ShiftUpLeft();
+        Bitboard blackPawnAttacks = position.PieceBitboard((int)Piece.p).ShiftDownRight() | position.PieceBitboard((int)Piece.p).ShiftDownLeft();
 
-        var whiteQueenAttacks = Attacks.QueenAttacks(position.PieceBitboards[(int)Piece.Q].GetLS1BIndex(), position.OccupancyBitboards[(int)Side.Both]);
-        var blackQueenAttacks = Attacks.QueenAttacks(position.PieceBitboards[(int)Piece.q].GetLS1BIndex(), position.OccupancyBitboards[(int)Side.Both]);
+        var whiteQueenAttacks = Attacks.QueenAttacks(position.PieceBitboard((int)Piece.Q).GetLS1BIndex(), position.Occupancy);
+        var blackQueenAttacks = Attacks.QueenAttacks(position.PieceBitboard((int)Piece.q).GetLS1BIndex(), position.Occupancy);
 
         var whiteMobility =
             (whiteQueenAttacks
-                & (~(position.PieceBitboards[(int)Piece.P] | blackPawnAttacks)))
+                & (~(position.PieceBitboard((int)Piece.P) | blackPawnAttacks)))
             .CountBits();
 
         var blackMobility =
             (blackQueenAttacks
-                & (~(position.PieceBitboards[(int)Piece.p] | whitePawnAttacks)))
+                & (~(position.PieceBitboard((int)Piece.p) | whitePawnAttacks)))
             .CountBits();
 
         var whiteKingRing = KingRing[position.BlackKingSquare];
@@ -1201,12 +1201,12 @@ public unsafe class PositionTest
     {
         var position = new Position(fen);
 
-        var winningSideOffset = PieceOffset((int)(position.PieceBitboards[(int)Piece.P] != 0 ? Side.White : Side.Black));
+        var winningSideOffset = PieceOffset((int)(position.PieceBitboard((int)Piece.P) != 0 ? Side.White : Side.Black));
         Assert.AreEqual(isDraw, IsBishopPawnDraw(position, winningSideOffset));
 
         static bool IsBishopPawnDraw(Position position, int winningSideOffset)
         {
-            var pawns = position.PieceBitboards[(int)Piece.P + winningSideOffset];
+            var pawns = position.PieceBitboard((int)Piece.P + winningSideOffset);
 
             bool hasAFilePawn = (pawns & Constants.AFile) != 0;
             bool hasHFilePawn = (pawns & Constants.HFile) != 0;
@@ -1228,14 +1228,14 @@ public unsafe class PositionTest
                     : (int)BoardSquare.h8)
                 + (inverseWinningSide * whiteBlackDiff);
 
-            var bishopSquare = position.PieceBitboards[(int)Piece.B + winningSideOffset].GetLS1BIndex();
+            var bishopSquare = position.PieceBitboard((int)Piece.B + winningSideOffset).GetLS1BIndex();
             if (BoardSquareExtensions.SameColor(bishopSquare, promotionCornerSquare))
             {
                 return false;
             }
 
-            var attackingKing = position.PieceBitboards[(int)Piece.K + winningSideOffset].GetLS1BIndex();
-            var defendingKing = position.PieceBitboards[(int)Piece.k - winningSideOffset].GetLS1BIndex();
+            var attackingKing = position.PieceBitboard((int)Piece.K + winningSideOffset).GetLS1BIndex();
+            var defendingKing = position.PieceBitboard((int)Piece.k - winningSideOffset).GetLS1BIndex();
 
             pawns = pawns.WithoutLS1B(out var pawnSquare);
             var closerPawnCornerDistance = Math.Abs(promotionCornerSquare - pawnSquare) >> 3;  // /8
@@ -1272,8 +1272,8 @@ public unsafe class PositionTest
 
     private static int AdditionalPieceEvaluation(Position position, Piece piece)
     {
-        var whiteKing = position.PieceBitboards[(int)Piece.K].GetLS1BIndex();
-        var blackKing = position.PieceBitboards[(int)Piece.k].GetLS1BIndex();
+        var whiteKing = position.PieceBitboard((int)Piece.K).GetLS1BIndex();
+        var blackKing = position.PieceBitboard((int)Piece.k).GetLS1BIndex();
 
         var sameSideKingSquare = piece <= Piece.K
             ? whiteKing
@@ -1283,8 +1283,8 @@ public unsafe class PositionTest
             ? blackKing
             : whiteKing;
 
-        Bitboard whitePawnAttacks = position.PieceBitboards[(int)Piece.P].ShiftUpRight() | position.PieceBitboards[(int)Piece.P].ShiftUpLeft();
-        Bitboard blackPawnAttacks = position.PieceBitboards[(int)Piece.p].ShiftDownRight() | position.PieceBitboards[(int)Piece.p].ShiftDownLeft();
+        Bitboard whitePawnAttacks = position.PieceBitboard((int)Piece.P).ShiftUpRight() | position.PieceBitboard((int)Piece.P).ShiftUpLeft();
+        Bitboard blackPawnAttacks = position.PieceBitboard((int)Piece.p).ShiftDownRight() | position.PieceBitboard((int)Piece.p).ShiftDownLeft();
 
         var oppositeSidePawnAttacks = piece <= Piece.K
             ? blackPawnAttacks
@@ -1294,7 +1294,7 @@ public unsafe class PositionTest
             ? (int)Side.White
             : (int)Side.Black;
 
-        var bitboard = position.PieceBitboards[(int)piece];
+        var bitboard = position.PieceBitboard((int)piece);
         int eval = 0;
 
         Span<Bitboard> buffer = stackalloc Bitboard[EvaluationContext.RequiredBufferSize];
@@ -1318,7 +1318,7 @@ public unsafe class PositionTest
             return pieceIndex switch
             {
                 (int)Piece.P or (int)Piece.p => position.PawnAdditionalEvaluation(ref evaluationContext, bucket, oppositeSideBucket, pieceSquareIndex, pieceIndex, sameSideKingSquare, oppositeSideKingSquare),
-                _ => position.AdditionalPieceEvaluation(ref evaluationContext, pieceSquareIndex, bucket, oppositeSideBucket, pieceIndex, pieceSide, enemyPawnAttacks, oppositeSideKingSquare)
+                _ => position.AdditionalPieceEvaluation(ref evaluationContext, pieceSquareIndex, bucket, oppositeSideBucket, pieceIndex, pieceSide, position.PieceBitboard((int)PieceType.Pawn, pieceSide), enemyPawnAttacks, oppositeSideKingSquare)
             };
         }
     }
@@ -1327,7 +1327,7 @@ public unsafe class PositionTest
     {
         for (int pieceIndex = (int)Piece.P; pieceIndex <= (int)Piece.k; ++pieceIndex)
         {
-            var bb = position.PieceBitboards[pieceIndex];
+            var bb = position.PieceBitboard(pieceIndex);
 
             while (bb != default)
             {
@@ -1335,10 +1335,10 @@ public unsafe class PositionTest
             }
         }
 
-        Bitboard whitePawnAttacks = position.PieceBitboards[(int)Piece.P].ShiftUpRight() | position.PieceBitboards[(int)Piece.P].ShiftUpLeft();
-        Bitboard blackPawnAttacks = position.PieceBitboards[(int)Piece.p].ShiftDownRight() | position.PieceBitboards[(int)Piece.p].ShiftDownLeft();
+        Bitboard whitePawnAttacks = position.PieceBitboard((int)Piece.P).ShiftUpRight() | position.PieceBitboard((int)Piece.P).ShiftUpLeft();
+        Bitboard blackPawnAttacks = position.PieceBitboard((int)Piece.p).ShiftDownRight() | position.PieceBitboard((int)Piece.p).ShiftDownLeft();
 
-        var bitboard = position.PieceBitboards[(int)piece].GetLS1BIndex();
+        var bitboard = position.PieceBitboard((int)piece).GetLS1BIndex();
 
         return UnpackEG(piece == Piece.K
             ? position.KingAdditionalEvaluation(bitboard, 0, (int)Side.White, blackPawnAttacks)
@@ -1369,7 +1369,7 @@ public unsafe class PositionTest
         {
             var position = new Position(fen);
 
-            var pieceCount = new ReadOnlySpan<Bitboard>(position.PieceBitboards, Position.PieceBitboardsLength).ToArray().Sum(b => b.CountBits());
+            var pieceCount = new ReadOnlySpan<Bitboard>(position.PieceTypeBitboards, Position.PieceTypeBitboardsLength).ToArray().Sum(b => b.CountBits());
             Assert.AreEqual(pieceCount, position.CountPieces());
         }
     }

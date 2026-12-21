@@ -15,7 +15,7 @@ public unsafe class MasksTest
     {
         var position = new Position(fen);
 
-        var expectedBitboard = position.PieceBitboards[(int)Piece.P] | position.PieceBitboards[(int)Piece.p];
+        var expectedBitboard = position.PieceBitboard((int)Piece.P) | position.PieceBitboard((int)Piece.p);
         var actualBitboard = Masks.RankMasks[(int)square];
 
         Assert.AreEqual(expectedBitboard, actualBitboard);
@@ -33,7 +33,7 @@ public unsafe class MasksTest
     {
         var position = new Position(fen);
 
-        var expectedBitboard = position.PieceBitboards[(int)Piece.P] | position.PieceBitboards[(int)Piece.p];
+        var expectedBitboard = position.PieceBitboard((int)Piece.P) | position.PieceBitboard((int)Piece.p);
         var actualBitboard = Masks.IsolatedPawnMasks[(int)square];
 
         Assert.AreEqual(expectedBitboard, actualBitboard);
@@ -53,7 +53,7 @@ public unsafe class MasksTest
     {
         var position = new Position(fen);
 
-        var expectedBitboard = position.PieceBitboards[(int)Piece.P] | position.PieceBitboards[(int)Piece.p];
+        var expectedBitboard = position.PieceBitboard((int)Piece.P) | position.PieceBitboard((int)Piece.p);
         var actualBitboard = Masks.WhitePassedPawnMasks[(int)square];
 
         Assert.AreEqual(expectedBitboard, actualBitboard);
@@ -73,7 +73,7 @@ public unsafe class MasksTest
     {
         var position = new Position(fen);
 
-        var expectedBitboard = position.PieceBitboards[(int)Piece.P] | position.PieceBitboards[(int)Piece.p];
+        var expectedBitboard = position.PieceBitboard((int)Piece.P) | position.PieceBitboard((int)Piece.p);
         var actualBitboard = Masks.BlackPassedPawnMasks[(int)square];
 
         Assert.AreEqual(expectedBitboard, actualBitboard);
@@ -93,7 +93,7 @@ public unsafe class MasksTest
     {
         var position = new Position(fen);
 
-        var expectedBitboard = position.PieceBitboards[(int)Piece.P] | position.PieceBitboards[(int)Piece.p];
+        var expectedBitboard = position.PieceBitboard((int)Piece.P) | position.PieceBitboard((int)Piece.p);
         var actualBitboard = Masks.WhiteSidePassedPawnMasks[(int)square];
 
         Assert.AreEqual(expectedBitboard, actualBitboard);
@@ -113,7 +113,7 @@ public unsafe class MasksTest
     {
         var position = new Position(fen);
 
-        var expectedBitboard = position.PieceBitboards[(int)Piece.P] | position.PieceBitboards[(int)Piece.p];
+        var expectedBitboard = position.PieceBitboard((int)Piece.P) | position.PieceBitboard((int)Piece.p);
         var actualBitboard = Masks.BlackSidePassedPawnMasks[(int)square];
 
         Assert.AreEqual(expectedBitboard, actualBitboard);

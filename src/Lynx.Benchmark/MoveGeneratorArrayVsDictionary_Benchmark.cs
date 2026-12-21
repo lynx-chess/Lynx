@@ -44,14 +44,14 @@ public unsafe class MoveGeneratorArrayVsDictionary_Benchmark : BaseBenchmark
 
         for (int piece = (int)Piece.P; piece <= (int)Piece.k; ++piece)
         {
-            var bitboard = position.PieceBitboards[piece];
+            var bitboard = position.PieceBitboard(piece);
 
             while (bitboard != default)
             {
                 var sourceSquare = bitboard.GetLS1BIndex();
                 bitboard.ResetLS1B();
 
-                ulong attacks = _pieceAttacksDictionary[piece](sourceSquare, position.OccupancyBitboards[(int)Side.Both]);
+                ulong attacks = _pieceAttacksDictionary[piece](sourceSquare, position.Occupancy);
 
                 sum += attacks;
             }
@@ -69,14 +69,14 @@ public unsafe class MoveGeneratorArrayVsDictionary_Benchmark : BaseBenchmark
 
         for (int piece = (int)Piece.P; piece <= (int)Piece.k; ++piece)
         {
-            var bitboard = position.PieceBitboards[piece];
+            var bitboard = position.PieceBitboard(piece);
 
             while (bitboard != default)
             {
                 var sourceSquare = bitboard.GetLS1BIndex();
                 bitboard.ResetLS1B();
 
-                ulong attacks = _pieceAttacksArray[piece](sourceSquare, position.OccupancyBitboards[(int)Side.Both]);
+                ulong attacks = _pieceAttacksArray[piece](sourceSquare, position.Occupancy);
 
                 sum += attacks;
             }

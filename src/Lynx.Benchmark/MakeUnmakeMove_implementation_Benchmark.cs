@@ -308,10 +308,10 @@ public class MakeUnmakeMove_implementation_Benchmark : BaseBenchmark
 
         public MakeMovePosition(string fen)
         {
-            var pieceBitboards = new Bitboard[Position.PieceBitboardsLength];
-            var occupancyBitboards = new Bitboard[Position.OccupancyBitboardsLength];
+            var pieceBitboards = new Bitboard[PositionSpanExtensions.LegacyPieceBitboardsLength];
+            var occupancyBitboards = new Bitboard[PositionSpanExtensions.LegacyOccupancyBitboardsLength];
             var board = new int[Position.BoardLength];
-            var parsedFEN = FENParser.ParseFEN(fen, pieceBitboards, occupancyBitboards, board);
+            var parsedFEN = LegacyFENParser.ParseFEN(fen, pieceBitboards, occupancyBitboards, board);
 
             PieceBitboards = pieceBitboards;
             OccupancyBitboards = occupancyBitboards;

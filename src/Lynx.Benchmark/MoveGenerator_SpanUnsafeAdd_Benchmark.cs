@@ -236,11 +236,11 @@ public unsafe class MoveGenerator_SpanUnsafeAdd_Benchmark : BaseBenchmark
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         internal static void GenerateAllPawnMoves(ref int localIndex, Span<Move> movePool, Position position, int offset)
         {
-            var occupancy = position.OccupancyBitboards[(int)Side.Both];
+            var occupancy = position.Occupancy;
             var piece = (int)Piece.P + offset;
             var pawnPush = Utils.PawhPushSquare((int)position.Side);
             int oppositeSide = Utils.OppositeSide((int)position.Side);
-            var bitboard = position.PieceBitboards[piece];
+            var bitboard = position.PieceBitboard(piece);
 
             var pawnAttacks = Attacks.PawnAttacks((int)position.Side);
 
@@ -294,13 +294,13 @@ public unsafe class MoveGenerator_SpanUnsafeAdd_Benchmark : BaseBenchmark
 
                 // En passant
                 if (position.EnPassant != BoardSquare.noSquare && attacks.GetBit((int)position.EnPassant))
-                // We assume that position.OccupancyBitboards[oppositeOccupancy].GetBit(targetSquare + singlePush) == true
+                // We assume that position.SideOccupancy(oppositeOccupancy).GetBit(targetSquare + singlePush) == true
                 {
                     movePool[localIndex++] = MoveExtensions.EncodeEnPassant(sourceSquare, (int)position.EnPassant, piece, capturedPiece: (int)Piece.p - offset);
                 }
 
                 // Captures
-                var attackedSquares = attacks & position.OccupancyBitboards[oppositeSide];
+                var attackedSquares = attacks & position.SideOccupancy(oppositeSide);
                 while (attackedSquares != default)
                 {
                     attackedSquares = attackedSquares.WithoutLS1B(out int targetSquare);
@@ -334,10 +334,10 @@ public unsafe class MoveGenerator_SpanUnsafeAdd_Benchmark : BaseBenchmark
             var piece = (int)Piece.P + offset;
             var pawnPush = Utils.PawhPushSquare((int)position.Side);
             int oppositeSide = Utils.OppositeSide((int)position.Side);
-            var bitboard = position.PieceBitboards[piece];
+            var bitboard = position.PieceBitboard(piece);
 
-            var occupancy = position.OccupancyBitboards[(int)Side.Both];
-            var oppositeSidePieces = position.OccupancyBitboards[oppositeSide];
+            var occupancy = position.Occupancy;
+            var oppositeSidePieces = position.SideOccupancy(oppositeSide);
 
             var pawnAttacks = Attacks.PawnAttacks((int)position.Side);
 
@@ -374,7 +374,7 @@ public unsafe class MoveGenerator_SpanUnsafeAdd_Benchmark : BaseBenchmark
 
                 // En passant
                 if (position.EnPassant != BoardSquare.noSquare && attacks.GetBit((int)position.EnPassant))
-                // We assume that position.OccupancyBitboards[oppositeOccupancy].GetBit(targetSquare + singlePush) == true
+                // We assume that position.SideOccupancy(oppositeOccupancy).GetBit(targetSquare + singlePush) == true
                 {
                     movePool[localIndex++] = MoveExtensions.EncodeEnPassant(sourceSquare, (int)position.EnPassant, piece, capturedPiece: (int)Piece.p - offset);
                 }
@@ -420,7 +420,7 @@ public unsafe class MoveGenerator_SpanUnsafeAdd_Benchmark : BaseBenchmark
 
             if (castlingRights != default)
             {
-                var occupancy = position.OccupancyBitboards[(int)Side.Both];
+                var occupancy = position.Occupancy;
 
                 if (position.Side == Side.White)
                 {
@@ -465,10 +465,10 @@ public unsafe class MoveGenerator_SpanUnsafeAdd_Benchmark : BaseBenchmark
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         internal static void GenerateAllPieceMoves(ref int localIndex, Span<Move> movePool, int piece, Position position)
         {
-            var bitboard = position.PieceBitboards[piece];
+            var bitboard = position.PieceBitboard(piece);
 
-            var occupancy = position.OccupancyBitboards[(int)Side.Both];
-            ulong squaresNotOccupiedByUs = ~position.OccupancyBitboards[(int)position.Side];
+            var occupancy = position.Occupancy;
+            ulong squaresNotOccupiedByUs = ~position.SideOccupancy((int)position.Side);
 
             var pieceAttacks = _pieceAttacks[piece];
 
@@ -497,11 +497,11 @@ public unsafe class MoveGenerator_SpanUnsafeAdd_Benchmark : BaseBenchmark
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         internal static void GenerateKingMoves(ref int localIndex, Span<Move> movePool, int piece, Position position, Bitboard oppositeSideAttacks)
         {
-            var sourceSquare = position.PieceBitboards[piece].GetLS1BIndex();
-            var occupancy = position.OccupancyBitboards[(int)Side.Both];
+            var sourceSquare = position.PieceBitboard(piece).GetLS1BIndex();
+            var occupancy = position.Occupancy;
 
             var attacks = _pieceAttacks[piece](sourceSquare, occupancy)
-                & ~position.OccupancyBitboards[(int)position.Side]
+                & ~position.SideOccupancy((int)position.Side)
                 & ~oppositeSideAttacks;
 
             while (attacks != default)
@@ -522,11 +522,11 @@ public unsafe class MoveGenerator_SpanUnsafeAdd_Benchmark : BaseBenchmark
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         internal static void GeneratePieceCaptures(ref int localIndex, Span<Move> movePool, int piece, Position position)
         {
-            var bitboard = position.PieceBitboards[piece];
+            var bitboard = position.PieceBitboard(piece);
             var oppositeSide = Utils.OppositeSide((int)position.Side);
 
-            var occupancy = position.OccupancyBitboards[(int)Side.Both];
-            var oppositeSidePieces = position.OccupancyBitboards[oppositeSide];
+            var occupancy = position.Occupancy;
+            var oppositeSidePieces = position.SideOccupancy(oppositeSide);
 
             var pieceAttacks = _pieceAttacks[piece];
 
@@ -553,11 +553,11 @@ public unsafe class MoveGenerator_SpanUnsafeAdd_Benchmark : BaseBenchmark
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         internal static void GenerateKingCaptures(ref int localIndex, Span<Move> movePool, int piece, Position position, Bitboard oppositeSideAttacks)
         {
-            var sourceSquare = position.PieceBitboards[piece].GetLS1BIndex();
+            var sourceSquare = position.PieceBitboard(piece).GetLS1BIndex();
             var oppositeSide = Utils.OppositeSide((int)position.Side);
 
-            var attacks = _pieceAttacks[piece](sourceSquare, position.OccupancyBitboards[(int)Side.Both])
-                & position.OccupancyBitboards[oppositeSide]
+            var attacks = _pieceAttacks[piece](sourceSquare, position.Occupancy)
+                & position.SideOccupancy(oppositeSide)
                 & ~oppositeSideAttacks;
 
             while (attacks != default)
@@ -594,10 +594,10 @@ public unsafe class MoveGenerator_SpanUnsafeAdd_Benchmark : BaseBenchmark
             var piece = (int)Piece.P + offset;
             var pawnPush = Utils.PawhPushSquare((int)position.Side);
             int oppositeSide = Utils.OppositeSide((int)position.Side);
-            var bitboard = position.PieceBitboards[piece];
+            var bitboard = position.PieceBitboard(piece);
 
-            var occupancy = position.OccupancyBitboards[(int)Side.Both];
-            var oppositeSidePieces = position.OccupancyBitboards[oppositeSide];
+            var occupancy = position.Occupancy;
+            var oppositeSidePieces = position.SideOccupancy(oppositeSide);
 
             while (bitboard != default)
             {
@@ -648,7 +648,7 @@ public unsafe class MoveGenerator_SpanUnsafeAdd_Benchmark : BaseBenchmark
 
                 // En passant
                 if (position.EnPassant != BoardSquare.noSquare && attacks.GetBit((int)position.EnPassant)
-                    // We assume that position.OccupancyBitboards[oppositeOccupancy].GetBit(targetSquare + singlePush) == true
+                    // We assume that position.SideOccupancy(oppositeOccupancy).GetBit(targetSquare + singlePush) == true
                     && IsValidMove(position, MoveExtensions.EncodeEnPassant(sourceSquare, (int)position.EnPassant, piece))) // Could add here capturedPiece: (int)Piece.p - offset
                 {
                     return true;
@@ -696,7 +696,7 @@ public unsafe class MoveGenerator_SpanUnsafeAdd_Benchmark : BaseBenchmark
 
             if (castlingRights != default)
             {
-                var occupancy = position.OccupancyBitboards[(int)Side.Both];
+                var occupancy = position.Occupancy;
 
                 if (position.Side == Side.White)
                 {
@@ -745,10 +745,10 @@ public unsafe class MoveGenerator_SpanUnsafeAdd_Benchmark : BaseBenchmark
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         private static bool IsAnyPieceMoveValid(int piece, Position position)
         {
-            var bitboard = position.PieceBitboards[piece];
+            var bitboard = position.PieceBitboard(piece);
 
-            var occupancy = position.OccupancyBitboards[(int)Side.Both];
-            var squaresNotOccupiedByUs = ~position.OccupancyBitboards[(int)position.Side];
+            var occupancy = position.Occupancy;
+            var squaresNotOccupiedByUs = ~position.SideOccupancy((int)position.Side);
 
             var pieceAttacks = _pieceAttacks[piece];
 
@@ -778,11 +778,11 @@ public unsafe class MoveGenerator_SpanUnsafeAdd_Benchmark : BaseBenchmark
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         private static bool IsAnyKingMoveValid(int piece, Position position, Bitboard oppositeSideAttacks)
         {
-            var sourceSquare = position.PieceBitboards[piece].GetLS1BIndex();
-            var occupancy = position.OccupancyBitboards[(int)Side.Both];
+            var sourceSquare = position.PieceBitboard(piece).GetLS1BIndex();
+            var occupancy = position.Occupancy;
 
             var attacks = _pieceAttacks[piece](sourceSquare, occupancy)
-                & ~position.OccupancyBitboards[(int)position.Side]
+                & ~position.SideOccupancy((int)position.Side)
                 & ~oppositeSideAttacks;
 
             while (attacks != default)
@@ -886,11 +886,11 @@ public unsafe class MoveGenerator_SpanUnsafeAdd_Benchmark : BaseBenchmark
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         internal static void GenerateAllPawnMoves(ref int localIndex, Span<Move> movePool, Position position, int offset)
         {
-            var occupancy = position.OccupancyBitboards[(int)Side.Both];
+            var occupancy = position.Occupancy;
             var piece = (int)Piece.P + offset;
             var pawnPush = Utils.PawhPushSquare((int)position.Side);
             int oppositeSide = Utils.OppositeSide((int)position.Side);
-            var bitboard = position.PieceBitboards[piece];
+            var bitboard = position.PieceBitboard(piece);
 
             var pawnAttacks = Attacks.PawnAttacks((int)position.Side);
 
@@ -949,7 +949,7 @@ public unsafe class MoveGenerator_SpanUnsafeAdd_Benchmark : BaseBenchmark
                 }
 
                 // Captures
-                var attackedSquares = attacks & position.OccupancyBitboards[oppositeSide];
+                var attackedSquares = attacks & position.SideOccupancy(oppositeSide);
                 while (attackedSquares != default)
                 {
                     attackedSquares = attackedSquares.WithoutLS1B(out int targetSquare);
@@ -982,10 +982,10 @@ public unsafe class MoveGenerator_SpanUnsafeAdd_Benchmark : BaseBenchmark
             var piece = (int)Piece.P + offset;
             var pawnPush = Utils.PawhPushSquare((int)position.Side);
             int oppositeSide = Utils.OppositeSide((int)position.Side);
-            var bitboard = position.PieceBitboards[piece];
+            var bitboard = position.PieceBitboard(piece);
 
-            var occupancy = position.OccupancyBitboards[(int)Side.Both];
-            var oppositeSidePieces = position.OccupancyBitboards[oppositeSide];
+            var occupancy = position.Occupancy;
+            var oppositeSidePieces = position.SideOccupancy(oppositeSide);
 
             var pawnAttacks = Attacks.PawnAttacks((int)position.Side);
 
@@ -1025,7 +1025,7 @@ public unsafe class MoveGenerator_SpanUnsafeAdd_Benchmark : BaseBenchmark
 
                 // En passant
                 if (position.EnPassant != BoardSquare.noSquare && attacks.GetBit((int)position.EnPassant))
-                // We assume that position.OccupancyBitboards[oppositeOccupancy].GetBit(targetSquare + singlePush) == true
+                // We assume that position.SideOccupancy(oppositeOccupancy).GetBit(targetSquare + singlePush) == true
                 {
                     Unsafe.Add(ref movePoolRef, localIndex++) = MoveExtensions.EncodeEnPassant(sourceSquare, (int)position.EnPassant, piece, capturedPiece: (int)Piece.p - offset);
                 }
@@ -1072,7 +1072,7 @@ public unsafe class MoveGenerator_SpanUnsafeAdd_Benchmark : BaseBenchmark
 
             if (castlingRights != default)
             {
-                var occupancy = position.OccupancyBitboards[(int)Side.Both];
+                var occupancy = position.Occupancy;
 
                 if (position.Side == Side.White)
                 {
@@ -1117,10 +1117,10 @@ public unsafe class MoveGenerator_SpanUnsafeAdd_Benchmark : BaseBenchmark
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         internal static void GenerateAllPieceMoves(ref int localIndex, Span<Move> movePool, int piece, Position position)
         {
-            var bitboard = position.PieceBitboards[piece];
+            var bitboard = position.PieceBitboard(piece);
 
-            var occupancy = position.OccupancyBitboards[(int)Side.Both];
-            ulong squaresNotOccupiedByUs = ~position.OccupancyBitboards[(int)position.Side];
+            var occupancy = position.Occupancy;
+            ulong squaresNotOccupiedByUs = ~position.SideOccupancy((int)position.Side);
 
             var pieceAttacks = _pieceAttacks[piece];
 
@@ -1151,11 +1151,11 @@ public unsafe class MoveGenerator_SpanUnsafeAdd_Benchmark : BaseBenchmark
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         internal static void GenerateKingMoves(ref int localIndex, Span<Move> movePool, int piece, Position position, Bitboard oppositeSideAttacks)
         {
-            var sourceSquare = position.PieceBitboards[piece].GetLS1BIndex();
-            var occupancy = position.OccupancyBitboards[(int)Side.Both];
+            var sourceSquare = position.PieceBitboard(piece).GetLS1BIndex();
+            var occupancy = position.Occupancy;
 
             var attacks = _pieceAttacks[piece](sourceSquare, occupancy)
-                & ~position.OccupancyBitboards[(int)position.Side]
+                & ~position.SideOccupancy((int)position.Side)
                 & ~oppositeSideAttacks;
 
             ref Move movePoolRef = ref MemoryMarshal.GetReference(movePool);
@@ -1178,11 +1178,11 @@ public unsafe class MoveGenerator_SpanUnsafeAdd_Benchmark : BaseBenchmark
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         internal static void GeneratePieceCaptures(ref int localIndex, Span<Move> movePool, int piece, Position position)
         {
-            var bitboard = position.PieceBitboards[piece];
+            var bitboard = position.PieceBitboard(piece);
             var oppositeSide = Utils.OppositeSide((int)position.Side);
 
-            var occupancy = position.OccupancyBitboards[(int)Side.Both];
-            var oppositeSidePieces = position.OccupancyBitboards[oppositeSide];
+            var occupancy = position.Occupancy;
+            var oppositeSidePieces = position.SideOccupancy(oppositeSide);
 
             var pieceAttacks = _pieceAttacks[piece];
 
@@ -1211,11 +1211,11 @@ public unsafe class MoveGenerator_SpanUnsafeAdd_Benchmark : BaseBenchmark
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         internal static void GenerateKingCaptures(ref int localIndex, Span<Move> movePool, int piece, Position position, Bitboard oppositeSideAttacks)
         {
-            var sourceSquare = position.PieceBitboards[piece].GetLS1BIndex();
+            var sourceSquare = position.PieceBitboard(piece).GetLS1BIndex();
             var oppositeSide = Utils.OppositeSide((int)position.Side);
 
-            var attacks = _pieceAttacks[piece](sourceSquare, position.OccupancyBitboards[(int)Side.Both])
-                & position.OccupancyBitboards[oppositeSide]
+            var attacks = _pieceAttacks[piece](sourceSquare, position.Occupancy)
+                & position.SideOccupancy(oppositeSide)
                 & ~oppositeSideAttacks;
             ref Move movePoolRef = ref MemoryMarshal.GetReference(movePool);
 
@@ -1253,10 +1253,10 @@ public unsafe class MoveGenerator_SpanUnsafeAdd_Benchmark : BaseBenchmark
             var piece = (int)Piece.P + offset;
             var pawnPush = Utils.PawhPushSquare((int)position.Side);
             int oppositeSide = Utils.OppositeSide((int)position.Side);
-            var bitboard = position.PieceBitboards[piece];
+            var bitboard = position.PieceBitboard(piece);
 
-            var occupancy = position.OccupancyBitboards[(int)Side.Both];
-            var oppositeSidePieces = position.OccupancyBitboards[oppositeSide];
+            var occupancy = position.Occupancy;
+            var oppositeSidePieces = position.SideOccupancy(oppositeSide);
 
             while (bitboard != default)
             {
@@ -1307,7 +1307,7 @@ public unsafe class MoveGenerator_SpanUnsafeAdd_Benchmark : BaseBenchmark
 
                 // En passant
                 if (position.EnPassant != BoardSquare.noSquare && attacks.GetBit((int)position.EnPassant)
-                    // We assume that position.OccupancyBitboards[oppositeOccupancy].GetBit(targetSquare + singlePush) == true
+                    // We assume that position.SideOccupancy(oppositeOccupancy).GetBit(targetSquare + singlePush) == true
                     && IsValidMove(position, MoveExtensions.EncodeEnPassant(sourceSquare, (int)position.EnPassant, piece))) // Could add here capturedPiece: (int)Piece.p - offset
                 {
                     return true;
@@ -1355,7 +1355,7 @@ public unsafe class MoveGenerator_SpanUnsafeAdd_Benchmark : BaseBenchmark
 
             if (castlingRights != default)
             {
-                var occupancy = position.OccupancyBitboards[(int)Side.Both];
+                var occupancy = position.Occupancy;
 
                 if (position.Side == Side.White)
                 {
@@ -1404,10 +1404,10 @@ public unsafe class MoveGenerator_SpanUnsafeAdd_Benchmark : BaseBenchmark
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         private static bool IsAnyPieceMoveValid(int piece, Position position)
         {
-            var bitboard = position.PieceBitboards[piece];
+            var bitboard = position.PieceBitboard(piece);
 
-            var occupancy = position.OccupancyBitboards[(int)Side.Both];
-            var squaresNotOccupiedByUs = ~position.OccupancyBitboards[(int)position.Side];
+            var occupancy = position.Occupancy;
+            var squaresNotOccupiedByUs = ~position.SideOccupancy((int)position.Side);
 
             var pieceAttacks = _pieceAttacks[piece];
 
@@ -1437,11 +1437,11 @@ public unsafe class MoveGenerator_SpanUnsafeAdd_Benchmark : BaseBenchmark
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         private static bool IsAnyKingMoveValid(int piece, Position position, Bitboard oppositeSideAttacks)
         {
-            var sourceSquare = position.PieceBitboards[piece].GetLS1BIndex();
-            var occupancy = position.OccupancyBitboards[(int)Side.Both];
+            var sourceSquare = position.PieceBitboard(piece).GetLS1BIndex();
+            var occupancy = position.Occupancy;
 
             var attacks = _pieceAttacks[piece](sourceSquare, occupancy)
-                & ~position.OccupancyBitboards[(int)position.Side]
+                & ~position.SideOccupancy((int)position.Side)
                 & ~oppositeSideAttacks;
 
             while (attacks != default)

@@ -86,9 +86,9 @@ internal static unsafe class PositionExtensions
     {
         var sb = new StringBuilder(260);    // 252 = 12 * $"{ulong.MaxValue}".Length + 2
 
-        for (int index = 0; index < Position.PieceBitboardsLength; ++index)
+        for (int index = 0; index < Position.PieceCount; ++index)
         {
-            sb.Append(position.PieceBitboards[index]);
+            sb.Append(position.PieceBitboard(index));
 #if DEBUG
             sb.Append('|');
 #endif

@@ -83,7 +83,7 @@ public static unsafe class BenchmarkLegacyMoveExtensions
             var limit = (int)Piece.K + oppositeSideOffset;
             for (int pieceIndex = oppositePawnIndex; pieceIndex < limit; ++pieceIndex)
             {
-                if (position.PieceBitboards[pieceIndex].GetBit(targetSquare))
+                if (position.PieceBitboard(pieceIndex).GetBit(targetSquare))
                 {
                     targetPiece = pieceIndex;
                     break;

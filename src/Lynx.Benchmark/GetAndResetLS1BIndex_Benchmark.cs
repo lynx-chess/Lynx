@@ -164,7 +164,7 @@ public unsafe class GetAndResetLS1BIndex_Benchmark : BaseBenchmark
 
         for (int pieceIndex = (int)Piece.P; pieceIndex <= (int)Piece.k; ++pieceIndex)
         {
-            var bitboard = position.PieceBitboards[pieceIndex];
+            var bitboard = position.PieceBitboard(pieceIndex);
 
             while (!bitboard.Empty())
             {
@@ -186,7 +186,7 @@ public unsafe class GetAndResetLS1BIndex_Benchmark : BaseBenchmark
 
         for (int pieceIndex = (int)Piece.P; pieceIndex <= (int)Piece.k; ++pieceIndex)
         {
-            var bitboard = position.PieceBitboards[pieceIndex];
+            var bitboard = position.PieceBitboard(pieceIndex);
 
             while (!bitboard.Empty())
             {
@@ -207,7 +207,7 @@ public unsafe class GetAndResetLS1BIndex_Benchmark : BaseBenchmark
 
         for (int pieceIndex = (int)Piece.P; pieceIndex <= (int)Piece.k; ++pieceIndex)
         {
-            var bitboard = position.PieceBitboards[pieceIndex];
+            var bitboard = position.PieceBitboard(pieceIndex);
 
             while (!bitboard.Empty())
             {
@@ -228,7 +228,7 @@ public unsafe class GetAndResetLS1BIndex_Benchmark : BaseBenchmark
 
         for (int pieceIndex = (int)Piece.P; pieceIndex <= (int)Piece.k; ++pieceIndex)
         {
-            var bitboard = position.PieceBitboards[pieceIndex];
+            var bitboard = position.PieceBitboard(pieceIndex);
 
             while (!bitboard.Empty())
             {

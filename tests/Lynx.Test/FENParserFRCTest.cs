@@ -71,7 +71,7 @@ public class FENParserFRCTest
 
     private static ParseFENResult ParseFEN(string fen) =>
         FENParser.ParseFEN(fen,
-            new Bitboard[Position.PieceBitboardsLength],
-            new Bitboard[Position.OccupancyBitboardsLength],
+            new Bitboard[Position.PieceTypeBitboardsLength],
+            new Bitboard[Position.ColorBitboardsLength],
             new int[Position.BoardLength]);
 }

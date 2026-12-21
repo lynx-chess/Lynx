@@ -60,9 +60,9 @@ file readonly struct Position
         FEN = fen;
 
         // Lynx.Model.Position, since this file's Position hides it
-        var pieceBitboards = new Bitboard[Lynx.Model.Position.PieceBitboardsLength];
-        var occupancyBitboards = new Bitboard[Lynx.Model.Position.OccupancyBitboardsLength];
-        var parsedFEN = FENParser.ParseFEN(fen, pieceBitboards, occupancyBitboards, stackalloc int[Lynx.Model.Position.BoardLength]);
+        var pieceBitboards = new Bitboard[PositionSpanExtensions.LegacyPieceBitboardsLength];
+        var occupancyBitboards = new Bitboard[PositionSpanExtensions.LegacyOccupancyBitboardsLength];
+        var parsedFEN = LegacyFENParser.ParseFEN(fen, pieceBitboards, occupancyBitboards, stackalloc int[Lynx.Model.Position.BoardLength]);
 
         PieceBitboards = pieceBitboards;
         OccupancyBitboards = occupancyBitboards;

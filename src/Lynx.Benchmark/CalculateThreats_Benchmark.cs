@@ -130,10 +130,10 @@ unsafe class Position_CalculateThreats_Benchmark
 
     public Position_CalculateThreats_Benchmark(string fen)
     {
-        _pieceBitboards = new Bitboard[Position.PieceBitboardsLength];
-        _occupancyBitboards = new Bitboard[Position.OccupancyBitboardsLength];
+        _pieceBitboards = new Bitboard[PositionSpanExtensions.LegacyPieceBitboardsLength];
+        _occupancyBitboards = new Bitboard[PositionSpanExtensions.LegacyOccupancyBitboardsLength];
 
-        _ = FENParser.ParseFEN(fen, _pieceBitboards, _occupancyBitboards, stackalloc int[Position.BoardLength]);
+        _ = LegacyFENParser.ParseFEN(fen, _pieceBitboards, _occupancyBitboards, stackalloc int[Position.BoardLength]);
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]

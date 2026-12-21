@@ -60,9 +60,9 @@ public unsafe class PieceAtSquare_Benchmark : BaseBenchmark
 
         var position = new Position(Constants.TrickyTestPositionFEN);
 
-        for (int i = 0; i < Position.PieceBitboardsLength; i++)
+        for (int i = 0; i < Position.PieceCount; i++)
         {
-            ulong bb = position.PieceBitboards[i];
+            ulong bb = position.PieceBitboard(i);
 
             while (bb == default)
             {
@@ -83,12 +83,12 @@ public unsafe class PieceAtSquare_Benchmark : BaseBenchmark
 
         var position = new Position(Constants.TrickyTestPositionFEN);
 
-        for (int i = 0; i < Position.PieceBitboardsLength; i += 4)
+        for (int i = 0; i < Position.PieceCount; i += 4)
         {
-            ulong bb1 = position.PieceBitboards[i];
-            ulong bb2 = position.PieceBitboards[i + 1];
-            ulong bb3 = position.PieceBitboards[i + 2];
-            ulong bb4 = position.PieceBitboards[i + 3];
+            ulong bb1 = position.PieceBitboard(i);
+            ulong bb2 = position.PieceBitboard(i + 1);
+            ulong bb3 = position.PieceBitboard(i + 2);
+            ulong bb4 = position.PieceBitboard(i + 3);
 
             while (bb1 == default)
             {
@@ -133,9 +133,9 @@ public unsafe class PieceAtSquare_Benchmark : BaseBenchmark
 
         var position = new Position(Constants.TrickyTestPositionFEN);
 
-        for (int i = 0; i < Position.PieceBitboardsLength; i++)
+        for (int i = 0; i < Position.PieceCount; i++)
         {
-            ulong bb = position.PieceBitboards[i];
+            ulong bb = position.PieceBitboard(i);
 
             while (bb == default)
             {
@@ -156,12 +156,12 @@ public unsafe class PieceAtSquare_Benchmark : BaseBenchmark
 
         var position = new Position(Constants.TrickyTestPositionFEN);
 
-        for (int i = 0; i < Position.PieceBitboardsLength; i += 4)
+        for (int i = 0; i < Position.PieceCount; i += 4)
         {
-            ulong bb1 = position.PieceBitboards[i];
-            ulong bb2 = position.PieceBitboards[i + 1];
-            ulong bb3 = position.PieceBitboards[i + 2];
-            ulong bb4 = position.PieceBitboards[i + 3];
+            ulong bb1 = position.PieceBitboard(i);
+            ulong bb2 = position.PieceBitboard(i + 1);
+            ulong bb3 = position.PieceBitboard(i + 2);
+            ulong bb4 = position.PieceBitboard(i + 3);
 
             while (bb1 == default)
             {
@@ -209,7 +209,7 @@ public unsafe class PieceAtSquare_Benchmark : BaseBenchmark
         var limit = (int)Piece.k - offset;
         for (int pieceIndex = oppositePawnIndex; pieceIndex < limit; ++pieceIndex)
         {
-            if (position.PieceBitboards[pieceIndex].GetBit(targetSquare))
+            if (position.PieceBitboard(pieceIndex).GetBit(targetSquare))
             {
                 targetPiece = pieceIndex;
                 break;
@@ -228,11 +228,11 @@ public unsafe class PieceAtSquare_Benchmark : BaseBenchmark
 
         Side color;
 
-        if ((position.OccupancyBitboards[(int)Side.Black] & bit) != default)
+        if ((position.SideOccupancy((int)Side.Black) & bit) != default)
         {
             color = Side.Black;
         }
-        else if ((position.OccupancyBitboards[(int)Side.White] & bit) != default)
+        else if ((position.SideOccupancy((int)Side.White) & bit) != default)
         {
             color = Side.White;
         }
@@ -245,7 +245,7 @@ public unsafe class PieceAtSquare_Benchmark : BaseBenchmark
 
         for (int pieceIndex = offset; pieceIndex < 6 + offset; ++pieceIndex)
         {
-            if (!(position.PieceBitboards[pieceIndex] & bit).Empty())
+            if (!(position.PieceBitboard(pieceIndex) & bit).Empty())
             {
                 return pieceIndex;
             }

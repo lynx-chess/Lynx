@@ -168,7 +168,7 @@ public unsafe class ZobristTableTest
         {
             for (int pieceIndex = 0; pieceIndex < 12; ++pieceIndex)
             {
-                if (position.PieceBitboards[pieceIndex].GetBit(squareIndex))
+                if (position.PieceBitboard(pieceIndex).GetBit(squareIndex))
                 {
                     positionHash ^= ZobristTable.PieceHash(squareIndex, pieceIndex);
                 }

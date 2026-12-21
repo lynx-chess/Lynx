@@ -47,9 +47,10 @@ public class PawnIslandsTest
     [TestCase("5k1K/8/8/8/8/8/P6P/8 w - - 0 1", 2)]
     public void PawnIslandsCount(string fen, int expectedPawnIslands)
     {
-        Span<Bitboard> pieces = stackalloc Bitboard[Position.PieceBitboardsLength];
-        _ = FENParser.ParseFEN(fen, pieces, stackalloc Bitboard[Position.OccupancyBitboardsLength], stackalloc int[Position.BoardLength]);
-        Bitboard whitePawns = pieces[(int)Piece.P];
+        Span<Bitboard> pieceTypes = stackalloc Bitboard[Position.PieceTypeBitboardsLength];
+        Span<Bitboard> colors = stackalloc Bitboard[Position.ColorBitboardsLength];
+        _ = FENParser.ParseFEN(fen, pieceTypes, colors, stackalloc int[Position.BoardLength]);
+        Bitboard whitePawns = pieceTypes[(int)PieceType.Pawn] & colors[(int)Side.White];
 
         // Original method test
         var pawnIslands = PawnIslandsGenerator.IdentifyIslands(whitePawns);
@@ -63,7 +64,7 @@ public class PawnIslandsTest
         pawnIslands = CountPawnIslandsImproved(whitePawns);
         Assert.AreEqual(expectedPawnIslands, pawnIslands, "Error in the improved method");
 
-        var pawnIslandsBonus = Position.PawnIslands(whitePawns, pieces[(int)Piece.p]);
+        var pawnIslandsBonus = Position.PawnIslands(whitePawns, pieceTypes[(int)PieceType.Pawn] & colors[(int)Side.Black]);
         Assert.AreEqual(EvaluationParams.PawnIslandsBonus[expectedPawnIslands] - EvaluationParams.PawnIslandsBonus[0], pawnIslandsBonus, "Error in the Position implementation");
     }
 

@@ -27,9 +27,11 @@ public static unsafe class ReferenceMoveGenerator
 #pragma warning restore IDE0350 // Use implicitly typed lambda
     ];
 
-    // Iterator bodies can't be unsafe contexts, so they read Position pointers through these
-    private static Bitboard PieceBitboard(Position position, int piece) => position.PieceBitboards[piece];
-    private static Bitboard Occupancy(Position position, int side) => position.OccupancyBitboards[side];
+    // Iterator bodies read Position bitboards through these
+    private static Bitboard PieceBitboard(Position position, int piece) => position.PieceBitboard(piece);
+    private static Bitboard Occupancy(Position position, int side) => side == (int)Side.Both
+        ? position.Occupancy
+        : position.SideOccupancy(side);
 
     /// <summary>
     /// Sames as <see cref="GeneratePawnMoves(Position, int, bool)"/> but returning them
@@ -90,7 +92,7 @@ public static unsafe class ReferenceMoveGenerator
 
             // En passant
             if (position.EnPassant != BoardSquare.noSquare && attacks.GetBit((int)position.EnPassant))
-            // We assume that position.OccupancyBitboards[oppositeOccupancy].GetBit(targetSquare + singlePush) == true
+            // We assume that position.SideOccupancy(oppositeSide).GetBit(targetSquare + singlePush) == true
             {
                 yield return MoveExtensions.EncodeEnPassant(sourceSquare, (int)position.EnPassant, piece, capturedPiece: (int)Piece.p - offset);
             }
@@ -195,7 +197,7 @@ public static unsafe class ReferenceMoveGenerator
         var start = (int)Piece.p - offset;
         for (int pieceIndex = start; pieceIndex < start + 5; ++pieceIndex)
         {
-            if (position.PieceBitboards[pieceIndex].GetBit(targetSquare))
+            if (position.PieceBitboard(pieceIndex).GetBit(targetSquare))
             {
                 return pieceIndex;
             }

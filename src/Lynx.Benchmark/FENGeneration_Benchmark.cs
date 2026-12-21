@@ -367,9 +367,9 @@ internal struct StructCustomPosition
     {
         _fen = fen;
 
-        var pieceBitboards = new Bitboard[Position.PieceBitboardsLength];
-        var occupancyBitboards = new Bitboard[Position.OccupancyBitboardsLength];
-        var parsedFEN = FENParser.ParseFEN(fen, pieceBitboards, occupancyBitboards, stackalloc int[Position.BoardLength]);
+        var pieceBitboards = new Bitboard[PositionSpanExtensions.LegacyPieceBitboardsLength];
+        var occupancyBitboards = new Bitboard[PositionSpanExtensions.LegacyOccupancyBitboardsLength];
+        var parsedFEN = LegacyFENParser.ParseFEN(fen, pieceBitboards, occupancyBitboards, stackalloc int[Position.BoardLength]);
 
         PieceBitboards = pieceBitboards;
         OccupancyBitboards = occupancyBitboards;
@@ -710,9 +710,9 @@ internal readonly struct ReadonlyStructCustomPosition
     {
         FEN = fen;
 
-        var pieceBitboards = new Bitboard[Position.PieceBitboardsLength];
-        var occupancyBitboards = new Bitboard[Position.OccupancyBitboardsLength];
-        var parsedFEN = FENParser.ParseFEN(fen, pieceBitboards, occupancyBitboards, stackalloc int[Position.BoardLength]);
+        var pieceBitboards = new Bitboard[PositionSpanExtensions.LegacyPieceBitboardsLength];
+        var occupancyBitboards = new Bitboard[PositionSpanExtensions.LegacyOccupancyBitboardsLength];
+        var parsedFEN = LegacyFENParser.ParseFEN(fen, pieceBitboards, occupancyBitboards, stackalloc int[Position.BoardLength]);
 
         PieceBitboards = pieceBitboards;
         OccupancyBitboards = occupancyBitboards;
@@ -1059,9 +1059,9 @@ internal class ClassCustomPosition
     {
         _fen = fen;
 
-        var pieceBitboards = new Bitboard[Position.PieceBitboardsLength];
-        var occupancyBitboards = new Bitboard[Position.OccupancyBitboardsLength];
-        var parsedFEN = FENParser.ParseFEN(fen, pieceBitboards, occupancyBitboards, stackalloc int[Position.BoardLength]);
+        var pieceBitboards = new Bitboard[PositionSpanExtensions.LegacyPieceBitboardsLength];
+        var occupancyBitboards = new Bitboard[PositionSpanExtensions.LegacyOccupancyBitboardsLength];
+        var parsedFEN = LegacyFENParser.ParseFEN(fen, pieceBitboards, occupancyBitboards, stackalloc int[Position.BoardLength]);
 
         PieceBitboards = pieceBitboards;
         OccupancyBitboards = occupancyBitboards;
@@ -1407,9 +1407,9 @@ internal record class RecordClassCustomPosition
     {
         _fen = fen;
 
-        var pieceBitboards = new Bitboard[Position.PieceBitboardsLength];
-        var occupancyBitboards = new Bitboard[Position.OccupancyBitboardsLength];
-        var parsedFEN = FENParser.ParseFEN(fen, pieceBitboards, occupancyBitboards, stackalloc int[Position.BoardLength]);
+        var pieceBitboards = new Bitboard[PositionSpanExtensions.LegacyPieceBitboardsLength];
+        var occupancyBitboards = new Bitboard[PositionSpanExtensions.LegacyOccupancyBitboardsLength];
+        var parsedFEN = LegacyFENParser.ParseFEN(fen, pieceBitboards, occupancyBitboards, stackalloc int[Position.BoardLength]);
 
         PieceBitboards = pieceBitboards;
         OccupancyBitboards = occupancyBitboards;
@@ -1755,9 +1755,9 @@ internal record struct RecordStructCustomPosition
     {
         _fen = fen;
 
-        var pieceBitboards = new Bitboard[Position.PieceBitboardsLength];
-        var occupancyBitboards = new Bitboard[Position.OccupancyBitboardsLength];
-        var parsedFEN = FENParser.ParseFEN(fen, pieceBitboards, occupancyBitboards, stackalloc int[Position.BoardLength]);
+        var pieceBitboards = new Bitboard[PositionSpanExtensions.LegacyPieceBitboardsLength];
+        var occupancyBitboards = new Bitboard[PositionSpanExtensions.LegacyOccupancyBitboardsLength];
+        var parsedFEN = LegacyFENParser.ParseFEN(fen, pieceBitboards, occupancyBitboards, stackalloc int[Position.BoardLength]);
 
         PieceBitboards = pieceBitboards;
         OccupancyBitboards = occupancyBitboards;

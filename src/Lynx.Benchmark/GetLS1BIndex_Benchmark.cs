@@ -56,12 +56,12 @@ public class GetLS1BIndex_Benchmark : BaseBenchmark
     {
         int counter = 0;
 
-        foreach (var bitboard in position.PieceBitboardsSpan())
+        foreach (var bitboard in position.PieceTypeBitboardsSpan())
         {
             counter += Original_GetLS1BIndex_Impl(bitboard);
         }
 
-        foreach (var bitboard in position.OccupancyBitboardsSpan())
+        foreach (var bitboard in position.ColorBitboardsSpan())
         {
             counter += Original_GetLS1BIndex_Impl(bitboard);
         }
@@ -75,12 +75,12 @@ public class GetLS1BIndex_Benchmark : BaseBenchmark
     {
         int counter = 0;
 
-        foreach (var bitboard in position.PieceBitboardsSpan())
+        foreach (var bitboard in position.PieceTypeBitboardsSpan())
         {
             counter += BitOperations_GetLS1BIndex_Impl(bitboard);
         }
 
-        foreach (var bitboard in position.OccupancyBitboardsSpan())
+        foreach (var bitboard in position.ColorBitboardsSpan())
         {
             counter += BitOperations_GetLS1BIndex_Impl(bitboard);
         }

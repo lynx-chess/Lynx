@@ -98,15 +98,22 @@ public class IsSquareAttacked_PassBitboard_Benchmark : BaseBenchmark
         new Position(Constants.KillerTestPositionFEN),
     ];
 
+    private readonly LegacyPosition[] _legacyPositions;
+
+    public IsSquareAttacked_PassBitboard_Benchmark()
+    {
+        _legacyPositions = [.. _positions.Select(position => new LegacyPosition(position))];
+    }
+
     [Benchmark(Baseline = true)]
     public bool IsSquaredAttacked_PassBitboards()
     {
         var b = false;
-        foreach (var position in _positions)
+        foreach (var position in _legacyPositions)
         {
             for (int squareIndex = 0; squareIndex < 64; ++squareIndex)
             {
-                if (Attacks_PassingArray.IsSquareAttacked(squareIndex, position.Side, position.PieceBitboardsSpan(), position.OccupancyBitboardsSpan()))
+                if (Attacks_PassingArray.IsSquareAttacked(squareIndex, position.Side, position.PieceBitboards, position.OccupancyBitboards))
                 {
                     b = true;
                 }
@@ -120,11 +127,11 @@ public class IsSquareAttacked_PassBitboard_Benchmark : BaseBenchmark
     public bool IsSquareAttacked_PassPieceBitboard()
     {
         var b = false;
-        foreach (var position in _positions)
+        foreach (var position in _legacyPositions)
         {
             for (int squareIndex = 0; squareIndex < 64; ++squareIndex)
             {
-                if (Attacks_PassBitboard.IsSquareAttacked(squareIndex, position.Side, position.PieceBitboardsSpan(), position.OccupancyBitboardsSpan()))
+                if (Attacks_PassBitboard.IsSquareAttacked(squareIndex, position.Side, position.PieceBitboards, position.OccupancyBitboards))
                 {
                     b = true;
                 }
@@ -165,15 +172,22 @@ public class IsSquareInCheck_PassBitboard_Benchmark : BaseBenchmark
         new Position(Constants.KillerTestPositionFEN),
     ];
 
+    private readonly LegacyPosition[] _legacyPositions;
+
+    public IsSquareInCheck_PassBitboard_Benchmark()
+    {
+        _legacyPositions = [.. _positions.Select(position => new LegacyPosition(position))];
+    }
+
     [Benchmark(Baseline = true)]
     public bool IsSquareInCheck_PassBitboards()
     {
         var b = false;
-        foreach (var position in _positions)
+        foreach (var position in _legacyPositions)
         {
             for (int squareIndex = 0; squareIndex < 64; ++squareIndex)
             {
-                if (Attacks_PassingArray.IsSquareInCheck(squareIndex, position.Side, position.PieceBitboardsSpan(), position.OccupancyBitboardsSpan()))
+                if (Attacks_PassingArray.IsSquareInCheck(squareIndex, position.Side, position.PieceBitboards, position.OccupancyBitboards))
                 {
                     b = true;
                 }
@@ -187,11 +201,11 @@ public class IsSquareInCheck_PassBitboard_Benchmark : BaseBenchmark
     public bool IsSquareInCheck_PassPieceBitboard()
     {
         var b = false;
-        foreach (var position in _positions)
+        foreach (var position in _legacyPositions)
         {
             for (int squareIndex = 0; squareIndex < 64; ++squareIndex)
             {
-                if (Attacks_PassBitboard.IsSquareInCheck(squareIndex, position.Side, position.PieceBitboardsSpan(), position.OccupancyBitboardsSpan()))
+                if (Attacks_PassBitboard.IsSquareInCheck(squareIndex, position.Side, position.PieceBitboards, position.OccupancyBitboards))
                 {
                     b = true;
                 }

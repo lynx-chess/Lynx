@@ -146,11 +146,11 @@ unsafe class Position_Threats_Benchmark
 
     public Position_Threats_Benchmark(string fen)
     {
-        _pieceBitboards = new Bitboard[Position.PieceBitboardsLength];
-        _occupancyBitboards = new Bitboard[Position.OccupancyBitboardsLength];
+        _pieceBitboards = new Bitboard[PositionSpanExtensions.LegacyPieceBitboardsLength];
+        _occupancyBitboards = new Bitboard[PositionSpanExtensions.LegacyOccupancyBitboardsLength];
         _board = new int[Position.BoardLength];
 
-        _ = FENParser.ParseFEN(fen, _pieceBitboards, _occupancyBitboards, _board);
+        _ = LegacyFENParser.ParseFEN(fen, _pieceBitboards, _occupancyBitboards, _board);
     }
 
     public void CalculateThreats(ref EvaluationContext evaluationContext)

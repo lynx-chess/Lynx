@@ -159,7 +159,7 @@ public unsafe class ZobristHash_PieceTable_Benchmark : BaseBenchmark
 
         for (int pieceIndex = 0; pieceIndex < 12; ++pieceIndex)
         {
-            var bitboard = position.PieceBitboards[pieceIndex];
+            var bitboard = position.PieceBitboard(pieceIndex);
 
             while (bitboard != default)
             {
@@ -182,7 +182,7 @@ public unsafe class ZobristHash_PieceTable_Benchmark : BaseBenchmark
 
         for (int pieceIndex = 0; pieceIndex < 12; ++pieceIndex)
         {
-            var bitboard = position.PieceBitboards[pieceIndex];
+            var bitboard = position.PieceBitboard(pieceIndex);
 
             while (bitboard != default)
             {
@@ -207,7 +207,7 @@ public unsafe class ZobristHash_PieceTable_Benchmark : BaseBenchmark
 
         for (int pieceIndex = 0; pieceIndex < 12; ++pieceIndex)
         {
-            var bitboard = position.PieceBitboards[pieceIndex];
+            var bitboard = position.PieceBitboard(pieceIndex);
 
             while (bitboard != default)
             {

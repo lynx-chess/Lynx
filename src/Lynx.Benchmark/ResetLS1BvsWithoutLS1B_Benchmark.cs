@@ -47,16 +47,16 @@ public unsafe class ResetLS1BvsWithoutLS1B_Benchmark : BaseBenchmark
     {
         ulong counter = 0;
 
-        for (int i = 0; i < Position.PieceBitboardsLength; ++i)
+        for (int i = 0; i < Position.PieceTypeBitboardsLength; ++i)
         {
-            var bitboard = position.PieceBitboards[i];
+            var bitboard = position.PieceTypeBitboards[i];
             bitboard.ResetLS1BBenchmark();
             counter += bitboard;
         }
 
-        for (int i = 0; i < Position.OccupancyBitboardsLength; ++i)
+        for (int i = 0; i < Position.ColorBitboardsLength; ++i)
         {
-            var bitboard = position.OccupancyBitboards[i];
+            var bitboard = position.ColorBitboards[i];
             bitboard.ResetLS1BBenchmark();
             counter += bitboard;
         }
@@ -70,15 +70,15 @@ public unsafe class ResetLS1BvsWithoutLS1B_Benchmark : BaseBenchmark
     {
         ulong counter = 0;
 
-        for (int i = 0; i < Position.PieceBitboardsLength; ++i)
+        for (int i = 0; i < Position.PieceTypeBitboardsLength; ++i)
         {
-            var bitboard = position.PieceBitboards[i];
+            var bitboard = position.PieceTypeBitboards[i];
             counter += bitboard.WithoutLS1BBenchmark();
         }
 
-        for (int i = 0; i < Position.OccupancyBitboardsLength; ++i)
+        for (int i = 0; i < Position.ColorBitboardsLength; ++i)
         {
-            var bitboard = position.OccupancyBitboards[i];
+            var bitboard = position.ColorBitboards[i];
             counter += bitboard.WithoutLS1BBenchmark();
         }
 

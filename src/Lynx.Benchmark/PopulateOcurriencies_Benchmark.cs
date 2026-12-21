@@ -34,7 +34,7 @@ using Lynx.Model;
 namespace Lynx.Benchmark;
 public class PopulateOcurriencies_Benchmark : BaseBenchmark
 {
-    public static IEnumerable<Position> Positions =>
+    public static IEnumerable<LegacyPosition> Positions =>
         [
             new(Constants.InitialPositionFEN),
             new(Constants.TrickyTestPositionFEN),
@@ -49,11 +49,11 @@ public class PopulateOcurriencies_Benchmark : BaseBenchmark
 
     [Benchmark(Baseline = true)]
     [ArgumentsSource(nameof(Positions))]
-    public Bitboard TwoLoops(Position position) => PopulateOccupancies_TwoLoops(position.PieceBitboardsSpan(), position.OccupancyBitboardsSpan());
+    public Bitboard TwoLoops(LegacyPosition position) => PopulateOccupancies_TwoLoops(position.PieceBitboards, position.OccupancyBitboards);
 
     [Benchmark]
     [ArgumentsSource(nameof(Positions))]
-    public Bitboard OneLoop(Position position) => PopulateOccupancies_OneLoop(position.PieceBitboardsSpan(), position.OccupancyBitboardsSpan());
+    public Bitboard OneLoop(LegacyPosition position) => PopulateOccupancies_OneLoop(position.PieceBitboards, position.OccupancyBitboards);
 
     private static Bitboard PopulateOccupancies_TwoLoops(ReadOnlySpan<Bitboard> pieceBitboards, Span<Bitboard> occupancyBitboards)
     {

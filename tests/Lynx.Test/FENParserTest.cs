@@ -10,20 +10,21 @@ public class FENParserTest
     public void PieceBitboards_InitialPosition()
     {
         // Arrange
-        Span<Bitboard> pieceBitboards = stackalloc Bitboard[Position.PieceBitboardsLength];
-        Span<Bitboard> occupancyBitboards = stackalloc Bitboard[Position.OccupancyBitboardsLength];
+        Span<Bitboard> pieceTypeBitboards = stackalloc Bitboard[Position.PieceTypeBitboardsLength];
+        Span<Bitboard> colorBitboards = stackalloc Bitboard[Position.ColorBitboardsLength];
         Span<int> board = stackalloc int[Position.BoardLength];
 
         // Make sure a previous Fen doesn't change anything
         const string previuosFen = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
-        _ = FENParser.ParseFEN(previuosFen, pieceBitboards, occupancyBitboards, board);
+        _ = FENParser.ParseFEN(previuosFen, pieceTypeBitboards, colorBitboards, board);
 
         const string fen = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
 
         // Act
-        _ = FENParser.ParseFEN(fen, pieceBitboards, occupancyBitboards, board);
+        _ = FENParser.ParseFEN(fen, pieceTypeBitboards, colorBitboards, board);
 
         // Assert
+        var pieceBitboards = ColoredPieceBitboards(pieceTypeBitboards, colorBitboards);
 
         var whitePawns = pieceBitboards[(int)Piece.P];
         Assert.AreEqual(0b1111_1111UL << (6 * 8), whitePawns);
@@ -61,12 +62,14 @@ public class FENParserTest
     {
         // Arrange
         const string fen = Constants.TrickyTestPositionFEN;
-        Span<Bitboard> pieceBitboards = stackalloc Bitboard[Position.PieceBitboardsLength];
+        Span<Bitboard> pieceTypeBitboards = stackalloc Bitboard[Position.PieceTypeBitboardsLength];
+        Span<Bitboard> colorBitboards = stackalloc Bitboard[Position.ColorBitboardsLength];
 
         // Act
-        _ = FENParser.ParseFEN(fen, pieceBitboards, stackalloc Bitboard[Position.OccupancyBitboardsLength], stackalloc int[Position.BoardLength]);
+        _ = FENParser.ParseFEN(fen, pieceTypeBitboards, colorBitboards, stackalloc int[Position.BoardLength]);
 
         // Assert
+        var pieceBitboards = ColoredPieceBitboards(pieceTypeBitboards, colorBitboards);
 
         Assert.True(pieceBitboards[(int)Piece.p].GetBit((int)BoardSquare.a7));
         Assert.True(pieceBitboards[(int)Piece.p].GetBit((int)BoardSquare.b4));
@@ -119,18 +122,20 @@ public class FENParserTest
     public void OccupancyBitboards(string fen)
     {
         // Arrange
-        Span<Bitboard> pieceBitboards = stackalloc Bitboard[Position.PieceBitboardsLength];
-        Span<Bitboard> occupancyBitboards = stackalloc Bitboard[Position.OccupancyBitboardsLength];
+        Span<Bitboard> pieceTypeBitboards = stackalloc Bitboard[Position.PieceTypeBitboardsLength];
+        Span<Bitboard> colorBitboards = stackalloc Bitboard[Position.ColorBitboardsLength];
         Span<int> board = stackalloc int[Position.BoardLength];
 
         // Make sure a previous Fen doesn't change anything
         const string previuosFen = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
-        _ = FENParser.ParseFEN(previuosFen, pieceBitboards, occupancyBitboards, board);
+        _ = FENParser.ParseFEN(previuosFen, pieceTypeBitboards, colorBitboards, board);
 
         // Act
-        _ = FENParser.ParseFEN(fen, pieceBitboards, occupancyBitboards, board);
+        _ = FENParser.ParseFEN(fen, pieceTypeBitboards, colorBitboards, board);
 
         // Assert
+        var position = new Position(fen);
+        var pieceBitboards = ColoredPieceBitboards(pieceTypeBitboards, colorBitboards);
 
         var expectedWhiteOccupancy = 0UL;
         expectedWhiteOccupancy |= pieceBitboards[(int)Piece.P];
@@ -140,7 +145,8 @@ public class FENParserTest
         expectedWhiteOccupancy |= pieceBitboards[(int)Piece.Q];
         expectedWhiteOccupancy |= pieceBitboards[(int)Piece.K];
 
-        Assert.AreEqual(expectedWhiteOccupancy, occupancyBitboards[(int)Side.White]);
+        Assert.AreEqual(expectedWhiteOccupancy, colorBitboards[(int)Side.White]);
+        Assert.AreEqual(expectedWhiteOccupancy, position.SideOccupancy((int)Side.White));
 
         var expectedBlackOccupancy = 0UL;
         expectedBlackOccupancy |= pieceBitboards[(int)Piece.p];
@@ -150,11 +156,21 @@ public class FENParserTest
         expectedBlackOccupancy |= pieceBitboards[(int)Piece.q];
         expectedBlackOccupancy |= pieceBitboards[(int)Piece.k];
 
-        Assert.AreEqual(expectedBlackOccupancy, occupancyBitboards[(int)Side.Black]);
+        Assert.AreEqual(expectedBlackOccupancy, colorBitboards[(int)Side.Black]);
+        Assert.AreEqual(expectedBlackOccupancy, position.SideOccupancy((int)Side.Black));
 
         var expectedCombinedOccupancy = expectedWhiteOccupancy | expectedBlackOccupancy;
 
-        Assert.AreEqual(expectedCombinedOccupancy, occupancyBitboards[(int)Side.Both]);
+        Assert.AreEqual(expectedCombinedOccupancy, position.Occupancy);
+
+        var expectedPieceTypes = 0UL;
+        for (int pieceType = 0; pieceType < Position.PieceTypeBitboardsLength; ++pieceType)
+        {
+            Assert.AreEqual(pieceBitboards[pieceType] | pieceBitboards[pieceType + 6], pieceTypeBitboards[pieceType]);
+            expectedPieceTypes |= pieceTypeBitboards[pieceType];
+        }
+
+        Assert.AreEqual(expectedCombinedOccupancy, expectedPieceTypes);
     }
 
     [Test]
@@ -163,24 +179,24 @@ public class FENParserTest
         // Arrange
         const string fen = Constants.TrickyTestPositionFEN;
 
-        var expectedPieceBitboards = new Bitboard[Position.PieceBitboardsLength];
-        var expectedOccupancyBitboards = new Bitboard[Position.OccupancyBitboardsLength];
+        var expectedPieceTypeBitboards = new Bitboard[Position.PieceTypeBitboardsLength];
+        var expectedColorBitboards = new Bitboard[Position.ColorBitboardsLength];
         var expectedBoard = new int[Position.BoardLength];
-        _ = FENParser.ParseFEN(fen, expectedPieceBitboards, expectedOccupancyBitboards, expectedBoard);
+        _ = FENParser.ParseFEN(fen, expectedPieceTypeBitboards, expectedColorBitboards, expectedBoard);
 
-        var pieceBitboards = new Bitboard[Position.PieceBitboardsLength];
-        var occupancyBitboards = new Bitboard[Position.OccupancyBitboardsLength];
+        var pieceTypeBitboards = new Bitboard[Position.PieceTypeBitboardsLength];
+        var colorBitboards = new Bitboard[Position.ColorBitboardsLength];
         var board = new int[Position.BoardLength];
-        Array.Fill(pieceBitboards, ulong.MaxValue);
-        Array.Fill(occupancyBitboards, ulong.MaxValue);
+        Array.Fill(pieceTypeBitboards, ulong.MaxValue);
+        Array.Fill(colorBitboards, ulong.MaxValue);
         Array.Fill(board, int.MaxValue);
 
         // Act
-        _ = FENParser.ParseFEN(fen, pieceBitboards, occupancyBitboards, board);
+        _ = FENParser.ParseFEN(fen, pieceTypeBitboards, colorBitboards, board);
 
         // Assert
-        Assert.AreEqual(expectedPieceBitboards, pieceBitboards);
-        Assert.AreEqual(expectedOccupancyBitboards, occupancyBitboards);
+        Assert.AreEqual(expectedPieceTypeBitboards, pieceTypeBitboards);
+        Assert.AreEqual(expectedColorBitboards, colorBitboards);
         Assert.AreEqual(expectedBoard, board);
     }
 
@@ -277,9 +293,25 @@ public class FENParserTest
 
     private static ParseFENResult ParseFEN(string fen) =>
         FENParser.ParseFEN(fen,
-            new Bitboard[Position.PieceBitboardsLength],
-            new Bitboard[Position.OccupancyBitboardsLength],
+            new Bitboard[Position.PieceTypeBitboardsLength],
+            new Bitboard[Position.ColorBitboardsLength],
             new int[Position.BoardLength]);
+
+    /// <summary>
+    /// One bitboard per colored <see cref="Piece"/>, indexed by <see cref="Piece"/>
+    /// </summary>
+    private static Bitboard[] ColoredPieceBitboards(ReadOnlySpan<Bitboard> pieceTypeBitboards, ReadOnlySpan<Bitboard> colorBitboards)
+    {
+        var pieceBitboards = new Bitboard[Position.PieceCount];
+
+        for (int pieceType = 0; pieceType < Position.PieceTypeBitboardsLength; ++pieceType)
+        {
+            pieceBitboards[pieceType] = pieceTypeBitboards[pieceType] & colorBitboards[(int)Side.White];
+            pieceBitboards[pieceType + 6] = pieceTypeBitboards[pieceType] & colorBitboards[(int)Side.Black];
+        }
+
+        return pieceBitboards;
+    }
 
     //[TestCase("8/8/8/8/8/8/8/8 w KQkq - 0 1", 1)]
     //[TestCase("8/8/8/8/8/8/8/8 w KQkq - 0 50", 50)]
