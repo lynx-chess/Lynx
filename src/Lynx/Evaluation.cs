@@ -59,6 +59,9 @@ public unsafe partial class Position
         evaluationContext.AttacksBySide[(int)Side.White] = evaluationContext.Attacks[(int)Piece.P] = whitePawnAttacks;
         evaluationContext.AttacksBySide[(int)Side.Black] = evaluationContext.Attacks[(int)Piece.p] = blackPawnAttacks;
 
+        evaluationContext.DoubleAttacksBySide[(int)Side.White] = whitePawns.ShiftUpRight() & whitePawns.ShiftUpLeft();
+        evaluationContext.DoubleAttacksBySide[(int)Side.Black] = blackPawns.ShiftDownRight() & blackPawns.ShiftDownLeft();
+
         var whiteKing = PieceBitboards[(int)Piece.K].GetLS1BIndex();
         var blackKing = PieceBitboards[(int)Piece.k].GetLS1BIndex();
 
@@ -268,13 +271,11 @@ public unsafe partial class Position
 
         Debug.Assert((uint)whiteKing < BoardLength);
         var whiteKingAttacks = Attacks.KingAttacks[whiteKing];
-        evaluationContext.Attacks[(int)Piece.K] |= whiteKingAttacks;
-        evaluationContext.AttacksBySide[(int)Side.White] |= whiteKingAttacks;
+        evaluationContext.AddAttacks((int)Piece.K, (int)Side.White, whiteKingAttacks);
 
         Debug.Assert((uint)blackKing < BoardLength);
         var blackKingAttacks = Attacks.KingAttacks[blackKing];
-        evaluationContext.Attacks[(int)Piece.k] |= blackKingAttacks;
-        evaluationContext.AttacksBySide[(int)Side.Black] |= blackKingAttacks;
+        evaluationContext.AddAttacks((int)Piece.k, (int)Side.Black, blackKingAttacks);
 
         // King mobility
         var whiteKingAttacksCount =
@@ -320,6 +321,10 @@ public unsafe partial class Position
         packedScore += PieceAttackedByPawnPenalty
             * ((blackPawnAttacks & OccupancyBitboards[(int)Side.White] /* & (~whitePawns) */).CountBits()
                 - (whitePawnAttacks & OccupancyBitboards[(int)Side.Black] /* & (~blackPawns) */).CountBits());
+
+        // Restricted squares
+        packedScore += RestrictedSquares(ref evaluationContext, (int)Side.White, (int)Side.Black)
+            - RestrictedSquares(ref evaluationContext, (int)Side.Black, (int)Side.White);
 
         // Threats
         packedScore += Threats(ref evaluationContext, side: Side.White, oppositeSide: (int)Side.Black)
@@ -656,8 +661,7 @@ public unsafe partial class Position
 
         Debug.Assert((uint)squareIndex < BoardLength);
         var attacks = Attacks.KnightAttacks[squareIndex];
-        evaluationContext.Attacks[(int)Piece.N + Utils.PieceOffset(pieceSide)] |= attacks;
-        evaluationContext.AttacksBySide[pieceSide] |= attacks;
+        evaluationContext.AddAttacks(pieceIndex, pieceSide, attacks);
 
         // Mobility
         var squaresToExcludeFromMobility = ~(sameSidePawns | enemyPawnAttacks);
@@ -704,12 +708,9 @@ public unsafe partial class Position
         const int pawnToBishopOffset = (int)Piece.B - (int)Piece.P;
         var sameSidePawns = PieceBitboards[pieceIndex - pawnToBishopOffset];
 
-        var offset = Utils.PieceOffset(pieceSide);
-
         var occupancy = OccupancyBitboards[(int)Side.Both];
         var attacks = Attacks.BishopAttacks(squareIndex, occupancy);
-        evaluationContext.Attacks[(int)Piece.B + offset] |= attacks;
-        evaluationContext.AttacksBySide[pieceSide] |= attacks;
+        evaluationContext.AddAttacks(pieceIndex, pieceSide, attacks);
 
         // Mobility
         var squaresToExcludeFromMobility = ~(sameSidePawns | enemyPawnAttacks);
@@ -824,8 +825,7 @@ public unsafe partial class Position
 
         var occupancy = OccupancyBitboards[(int)Side.Both];
         var attacks = Attacks.RookAttacks(squareIndex, occupancy);
-        evaluationContext.Attacks[(int)Piece.R + Utils.PieceOffset(pieceSide)] |= attacks;
-        evaluationContext.AttacksBySide[pieceSide] |= attacks;
+        evaluationContext.AddAttacks(pieceIndex, pieceSide, attacks);
 
         // Mobility
         var squaresToExcludeFromMobility = ~(sameSidePawns | enemyPawnAttacks);
@@ -887,8 +887,7 @@ public unsafe partial class Position
 
         var occupancy = OccupancyBitboards[(int)Side.Both];
         var attacks = Attacks.QueenAttacks(squareIndex, occupancy);
-        evaluationContext.Attacks[(int)Piece.Q + Utils.PieceOffset(pieceSide)] |= attacks;
-        evaluationContext.AttacksBySide[pieceSide] |= attacks;
+        evaluationContext.AddAttacks(pieceIndex, pieceSide, attacks);
 
         // Mobility
         var squaresToExcludeFromMobility = ~(sameSidePawns | enemyPawnAttacks);
@@ -1030,6 +1029,8 @@ public unsafe partial class Position
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public void CalculateThreats(ref EvaluationContext evaluationContext)
     {
+        // TODO: populate evaluationContext.DoubleAttacksBySide if ever needed
+
         var occupancy = OccupancyBitboards[(int)Side.Both];
 
         for (int pieceIndex = (int)Piece.P; pieceIndex <= (int)Piece.K; ++pieceIndex)
@@ -1082,6 +1083,24 @@ public unsafe partial class Position
         }
 
         return oppositeSideAttacks;
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal static int RestrictedSquares(ref EvaluationContext evaluationContext, int side, int oppositeSide)
+    {
+        var oppositeSidePawnAttacks = evaluationContext.Attacks[(int)Piece.P + Utils.PieceOffset(oppositeSide)];
+        var attacksBySide = evaluationContext.AttacksBySide;
+        var doubleAttacksBySide = evaluationContext.DoubleAttacksBySide;
+
+        var stronglyProtectedSquares = oppositeSidePawnAttacks
+            | (doubleAttacksBySide[oppositeSide]
+                & (~doubleAttacksBySide[side]));
+
+        var restrictedSquares = attacksBySide[side]
+            & attacksBySide[oppositeSide]
+            & (~stronglyProtectedSquares);
+
+        return RestrictedSquaresBonus * restrictedSquares.CountBits();
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
