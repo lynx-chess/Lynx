@@ -18,7 +18,7 @@ jobs:
 
     strategy:
       matrix:
-        os: [ubuntu-latest, ubuntu-24.04-arm, macOS-latest, macOS-15-intel, windows-latest, windows-11-arm]
+        os: [ubuntu-latest, ubuntu-24.04-arm, macos-15, macOS-15-intel, windows-latest, windows-11-arm]
       fail-fast: false
 
     steps:
@@ -124,13 +124,13 @@ jobs:
     strategy:
       matrix:
         configuration: [Debug, Release]
-        os: [ubuntu-latest, windows-latest, macOS-latest, macOS-15-intel]
+        os: [ubuntu-latest, windows-latest, macos-15, macOS-15-intel]
         include:
           - os: ubuntu-latest
             runtime-identifier: linux-x64
           - os: windows-latest
             runtime-identifier: win-x64
-          - os: macOS-latest
+          - os: macos-15
             runtime-identifier: osx-arm64
           - os: macOS-15-intel
             runtime-identifier: osx-x64
