@@ -736,6 +736,26 @@ public unsafe class PositionTest
         Assert.AreEqual(surroundingPieces * UnpackEG(KingShieldBonus), evaluation);
     }
 
+    [TestCase("7k/8/8/8/8/8/5PP1/3q2K1 w - - 0 1", 1, 0, Description = "f1, only protected by the king. f3 is protected by a pawn")]
+    [TestCase("3Q2k1/5pp1/8/8/8/8/8/7K b - - 0 1", 0, 1, Description = "Previous one mirrored")]
+    [TestCase("7k/8/8/8/8/3B4/5PP1/3q2K1 w - - 0 1", 0, 2, Description = "f1 is protected by a bishop, which attacks g6 and h7")]
+    [TestCase("3Q2k1/5pp1/3b4/8/8/8/8/7K b - - 0 1", 2, 0, Description = "Previous one mirrored")]
+    [TestCase("7k/8/8/8/8/3Q4/5PP1/3q2K1 w - - 0 1", 1, 2, Description = "f1 is protected by the queen, which does not count, and which attacks g6 and h7")]
+    [TestCase("3Q2k1/5pp1/3q4/8/8/8/8/7K b - - 0 1", 2, 1, Description = "Previous one mirrored")]
+    [TestCase("7k/8/8/8/8/6P1/5PK1/3q4 w - - 0 1", 4, 0, Description = "f1, g1, h1 and f3")]
+    [TestCase("3Q4/5pk1/6p1/8/8/8/8/7K b - - 0 1", 0, 4, Description = "Previous one mirrored")]
+    public void StaticEvaluation_WeakKingRingSquares(string fen, int whiteCount, int blackCount)
+    {
+        var position = new Position(fen);
+
+        Span<Bitboard> buffer = stackalloc Bitboard[EvaluationContext.RequiredBufferSize];
+        var evaluationContext = new EvaluationContext(buffer);
+        position.StaticEvaluation(0, new PawnTableElement[Constants.KingPawnHashSize], ref evaluationContext);
+
+        Assert.AreEqual(whiteCount * WeakKingRingSquarePenalty, Position.WeakKingRingSquares(ref evaluationContext, position.WhiteKingSquare, (int)Side.White, (int)Side.Black));
+        Assert.AreEqual(blackCount * WeakKingRingSquarePenalty, Position.WeakKingRingSquares(ref evaluationContext, position.BlackKingSquare, (int)Side.Black, (int)Side.White));
+    }
+
     /// <summary>
     /// 8   . . . . . . . k
     /// 7   . . . . . . . .

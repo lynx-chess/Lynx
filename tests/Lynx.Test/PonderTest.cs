@@ -222,6 +222,66 @@ public class PonderTest
         Assert.GreaterOrEqual(sw.ElapsedMilliseconds, moveTime - moveTimeMargin, "Search after ponderhit was cut short by the end of input");
     }
 
+    /// <summary>
+    /// ucinewgame isn't expected during a search, but if it arrives, the search has to be stopped and be over before the engines are reset:
+    /// resetting the board under a running search made it throw, and left the board in an inconsistent state.
+    /// 0 ms delay: the go command is most likely still pending when ucinewgame is processed. 200 ms delay: the search is running
+    /// </summary>
+    [TestCase("go infinite", 0, 1)]
+    [TestCase("go infinite", 0, 2)]
+    [TestCase("go infinite", 200, 1)]
+    [TestCase("go infinite", 200, 2)]
+    [TestCase(GoPonder, 0, 1)]
+    [TestCase(GoPonder, 0, 2)]
+    [TestCase(GoPonder, 200, 1)]
+    [TestCase(GoPonder, 200, 2)]
+    public async Task UCINewGameStopsSearchBeforeResetting(string goCommand, int delayMs, int threads)
+    {
+        await using var scenario = new Scenario(threads);
+
+        await scenario.Send($"position fen {NonInitialPositionFEN}");
+        await scenario.Send(goCommand);
+        await Task.Delay(delayMs);
+        await scenario.Send(UCINewGameCommand.Id);
+
+        await AssertNewGameAfterSearch(scenario);
+    }
+
+    /// <summary>
+    /// The way GUIs are expected to start a new game while the engine is searching.
+    /// ucinewgame arrives while the stopped search is still returning
+    /// </summary>
+    [TestCase(1)]
+    [TestCase(2)]
+    public async Task UCINewGameRightAfterStop(int threads)
+    {
+        await using var scenario = new Scenario(threads);
+
+        await scenario.Send($"position fen {NonInitialPositionFEN}");
+        await scenario.Send("go infinite");
+        await Task.Delay(200);
+        await scenario.Send(StopCommand.Id);
+        await scenario.Send(UCINewGameCommand.Id);
+
+        await AssertNewGameAfterSearch(scenario);
+    }
+
+    private const string NonInitialPositionFEN = "r1bqkbnr/pppp1ppp/2n5/4p3/4P3/5N2/PPPP1PPP/RNBQKB1R w KQkq - 2 3";
+
+    private static async Task AssertNewGameAfterSearch(Scenario scenario)
+    {
+        // Every go gets exactly one bestmove, sent before the search is considered over
+        Assert.IsNotNull(scenario.BestMoveAlreadySent(), "ucinewgame finished before the search it interrupted");
+        Assert.AreEqual(Constants.InitialPositionFEN, scenario.FEN, "ucinewgame didn't leave the initial position");
+
+        // Without a position command: from the initial position, on every engine when threads > 1
+        await scenario.Send("go depth 4");
+
+        var bestMove = await scenario.NextBestMove(_timeout);
+        Assert.IsNotNull(bestMove, "No 'bestmove' for the go after ucinewgame");
+        Assert.IsTrue(bestMove![1] is '1' or '2', $"The go after ucinewgame didn't search the initial position: {bestMove}");
+    }
+
     private sealed class Scenario : IAsyncDisposable
     {
         private readonly bool _previousIsPonder = Configuration.EngineSettings.IsPonder;
@@ -246,6 +306,22 @@ public class PonderTest
         }
 
         public Task Send(string command) => _handler.Handle(command, CancellationToken.None);
+
+        public string FEN => _searcher.FEN;
+
+        /// <returns>The move of the next bestmove already sent by the engine, without waiting for one, or <see langword="null"/> if there's none</returns>
+        public string? BestMoveAlreadySent()
+        {
+            while (_engineChannel.Reader.TryRead(out var item))
+            {
+                if (item is BestMoveCommand bestMoveCommand)
+                {
+                    return bestMoveCommand.ToString().Split(' ')[1];
+                }
+            }
+
+            return null;
+        }
 
         /// <returns>The move of the next bestmove sent by the engine, or <see langword="null"/> if there's none within <paramref name="timeout"/></returns>
         public async Task<string?> NextBestMove(TimeSpan timeout)
