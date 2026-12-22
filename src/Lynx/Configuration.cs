@@ -549,7 +549,7 @@ public sealed class EngineSettings
     public int Probcut_MinDepth { get; set; } = 5;
 
     [SPSA<int>(100, 400, 15)]
-    public int Probcut_BetaMargin { get; set; } = 200;
+    public int Probcut_BetaMargin { get; set; } = 50;
 
     [SPSA<int>(enabled: false)]
     public int Probcut_DepthReduction { get; set; } = 4;
