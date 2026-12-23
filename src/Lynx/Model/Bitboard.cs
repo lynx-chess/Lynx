@@ -247,7 +247,24 @@ public static class BitboardExtensions
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static int CountBits(this Bitboard board)
     {
+#if !LYNX_MONO
         return BitOperations.PopCount(board);
+#else
+        // Ideally this would be guarded with Popcnt/AdvSimd !IsSupported checks, in case LYNX_MONO is ever used for x64 ir arn64 architectures
+        // But in that case Mono still imports the dead branch, affecting the performance there
+
+        // SWAR popcount implementation, see https://www.playingwithpointers.com/blog/swar.html
+
+        const k1 = 0x5555555555555555UL; // 01010101...
+        const k2 = 0x3333333333333333UL; // 00110011...
+        const k4 = 0x0F0F0F0F0F0F0F0FUL; // 00001111...
+        const k8 = 0x0101010101010101UL; // 0000000011111111...
+
+        board -= (board >> 1) & k1;
+        board = (board & k2) + ((board >> 2) & k2);
+
+        return (int)((((board + (board >> 4)) & k4) * k8) >> 56);
+#endif
     }
 
     /// <summary>
