@@ -67,7 +67,7 @@
   </ItemGroup>
 
   <Target Name="PowerPC_warning" BeforeTargets="Restore" Condition="'$(RuntimeIdentifier)' == 'linux-ppc64le' OR '$(RuntimeIdentifier)' == 'linux-s390x'">
-    <Message Text="⚠️ $(RuntimeIdentifier) nuget packages aren't available in nuget.org. They can be manually downloaded from https://github.com/IBM/dotnet-s390x/releases" Importance="high" />
+    <Message Text="⚠️ $(RuntimeIdentifier) nuget packages aren't available in nuget.org. They can be manually downloaded from https://github.com/IBM/dotnet-s390x/releases or built using https://github.com/ppc64le/build-scripts (or https://github.com/eduherminio/build-scripts)" Importance="high" />
   </Target>
 
   <Target Name="RISC-V_warning" BeforeTargets="Restore" Condition="'$(RuntimeIdentifier)' == 'linux-riscv64'">
