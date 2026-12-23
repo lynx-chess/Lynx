@@ -41,7 +41,11 @@
   </PropertyGroup>
 
   <PropertyGroup Condition="'$(ReleaseBuild)' == 'true'">
-    <DefineConstants>LYNX_RELEASE</DefineConstants>
+    <DefineConstants>$(DefineConstants);LYNX_RELEASE</DefineConstants>
+  </PropertyGroup>
+
+  <PropertyGroup Condition="'$(LynxUsesMono)' == 'true'">
+    <DefineConstants>$(DefineConstants);LYNX_MONO</DefineConstants>
   </PropertyGroup>
 
   <PropertyGroup>

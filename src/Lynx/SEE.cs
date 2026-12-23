@@ -31,7 +31,11 @@ public static unsafe class SEE
     /// <summary>
     /// Doesn't handle non-captures, promotions and en-passants
     /// </summary>
+#if LYNX_MONO
+    [MethodImpl(MethodImplOptions.NoInlining)]
+#else
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
+#endif
     public static bool IsGoodCapture(Position position, Move move, int threshold = 0)
     {
         Debug.Assert(move.CapturedPiece() != (int)Piece.None, "Assert fail", $"{nameof(IsGoodCapture)} doesn't handle non-capture moves");
@@ -118,7 +122,11 @@ public static unsafe class SEE
     /// <summary>
     /// Handles all kinds of moves
     /// </summary>
+#if LYNX_MONO
+    [MethodImpl(MethodImplOptions.NoInlining)]
+#else
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
+#endif
     public static bool HasPositiveScore(Position position, Move move, int threshold = 0)
     {
         var sideToMove = (int)position.Side;

@@ -430,7 +430,11 @@ public unsafe partial class Position : IDisposable
 
     #region Move making
 
+#if LYNX_MONO
+    [MethodImpl(MethodImplOptions.NoInlining)]
+#else
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
+#endif
     public GameState MakeMove(Move move)
     {
         Debug.Assert(ZobristTable.PositionHash(this) == _uniqueIdentifier);

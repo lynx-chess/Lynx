@@ -423,7 +423,13 @@ public sealed class UCIHandler
                 $"RID = {RuntimeInformation.RuntimeIdentifier}",
                 $"OS = {RuntimeInformation.OSDescription}",
                 $"Architecture = {RuntimeInformation.ProcessArchitecture}",
+                $"Framework = {RuntimeInformation.FrameworkDescription}",
                 $"JIT = {RuntimeFeature.IsDynamicCodeCompiled}",
+#if LYNX_MONO
+                "Runtime = Mono (no tiered compilation, PGO or hardware intrinsics on this architecture)",
+                $"MONO_ENV_OPTIONS = {Environment.GetEnvironmentVariable("MONO_ENV_OPTIONS")}",
+                $"MONO_THREADS_SUSPEND = {Environment.GetEnvironmentVariable("MONO_THREADS_SUSPEND")}",
+#endif
             ];
 
             foreach (var item in runtime)
@@ -483,6 +489,23 @@ public sealed class UCIHandler
             {
                 await _engineToUci.Writer.WriteAsync($"\t- {pair.Key} = {pair.Value}");
             }
+
+#if LYNX_MONO
+            // Mono's GC.GetConfigurationVariables() always returns an empty dictionary, and SGen ignores the runtimeconfig GC settings
+            string[] gc =
+            [
+                "GC = Mono SGen",
+                $"MONO_GC_PARAMS = {Environment.GetEnvironmentVariable("MONO_GC_PARAMS")}",
+                $"IsServerGC = {System.Runtime.GCSettings.IsServerGC}",
+                $"LatencyMode = {System.Runtime.GCSettings.LatencyMode}",
+                $"TotalAvailableMemoryBytes = {GC.GetGCMemoryInfo().TotalAvailableMemoryBytes}",
+            ];
+
+            foreach (var item in gc)
+            {
+                await _engineToUci.Writer.WriteAsync($"\t- {item}");
+            }
+#endif
         }
         catch (Exception e)
         {
