@@ -35,7 +35,11 @@ public unsafe partial class Position
     /// Evaluates material and position in a NegaMax style.
     /// That is, positive scores always favour playing <see cref="_side"/>.
     /// </summary>
+#if LYNX_MONO
+    [MethodImpl(MethodImplOptions.NoInlining)]
+#else
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
+#endif
     public (int Score, int Phase) StaticEvaluation(int movesWithoutCaptureOrPawnMove, PawnTableElement[] pawnEvalTable, ref EvaluationContext evaluationContext)
     {
         //var result = OnlineTablebaseProber.EvaluationSearch(this, movesWithoutCaptureOrPawnMove, cancellationToken);
