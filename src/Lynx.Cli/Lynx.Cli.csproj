@@ -51,7 +51,10 @@
   </ItemGroup>
 
   <ItemGroup>
-    <ProjectReference Include="..\Lynx\Lynx.csproj" />
+    <ProjectReference Include="..\Lynx\Lynx.csproj">
+      <!-- Runtime identifiers aren't available in referenced libraries, so we pass it manually -->
+      <AdditionalProperties Condition="'$(LynxUsesMono)' == 'true' AND '$(RuntimeIdentifier)' != ''">LynxUsesMono=true</AdditionalProperties>
+    </ProjectReference>
   </ItemGroup>
 
   <ItemGroup>
