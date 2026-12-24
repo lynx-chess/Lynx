@@ -12,10 +12,10 @@ internal static unsafe class PinnedArrays
     public static T* CopyToPinnedArray<T>(T[] source)
         where T : unmanaged
     {
-        var pinned = new PinnedArray<T>(source.Length);
-        source.CopyTo(pinned.Array, 0);
+        var pointer = AllocatePinnedArray(source.Length, out Span<T> array);
+        source.CopyTo(array);
 
-        return KeepAlive(pinned);
+        return pointer;
     }
 
     /// <summary>
@@ -24,10 +24,10 @@ internal static unsafe class PinnedArrays
     public static T* FlattenToPinnedArray<T>(T[][] source, int stride)
         where T : unmanaged
     {
-        var pinned = new PinnedArray<T>(source.Length * stride);
-        Flatten(source, pinned.Array, stride);
+        var pointer = AllocatePinnedArray(source.Length * stride, out Span<T> array);
+        Flatten(source, array, stride);
 
-        return KeepAlive(pinned);
+        return pointer;
     }
 
     /// <summary>
@@ -48,15 +48,22 @@ internal static unsafe class PinnedArrays
     }
 
     /// <summary>
-    /// Allocates a zeroed pinned array, to be filled using <paramref name="array"/> so that the writes are bounds-checked
+    /// Allocates zeroed memory that never moves, to be filled using <paramref name="array"/> so that the writes are bounds-checked.
+    /// It's allocated in the first 2 GB of the address space if possible, see <see cref="LowAddressMemory"/>
     /// </summary>
-    public static T* AllocatePinnedArray<T>(int length, out T[] array)
+    public static T* AllocatePinnedArray<T>(int length, out Span<T> array)
         where T : unmanaged
     {
-        var pinned = new PinnedArray<T>(length);
-        array = pinned.Array;
+        var pointer = (T*)LowAddressMemory.Allocate((nuint)length * (nuint)sizeof(T));
 
-        return KeepAlive(pinned);
+        if (pointer is null)
+        {
+            pointer = KeepAlive(new PinnedArray<T>(length));
+        }
+
+        array = new Span<T>(pointer, length);
+
+        return pointer;
     }
 
     /// <summary>
