@@ -1329,7 +1329,6 @@ public unsafe class PositionTest
 
         return eval;
 
-        // Position.AdditionalPieceEvaluation but including pawns
         static int AdditionalPieceEvaluation(Position position, ref EvaluationContext evaluationContext, int bucket, int oppositeSideBucket, int pieceSquareIndex, int pieceIndex, int pieceSide, int sameSideKingSquare, int oppositeSideKingSquare, Bitboard enemyPawnAttacks)
         {
             Assert.AreNotEqual(pieceIndex, (int)Piece.K);
@@ -1338,7 +1337,11 @@ public unsafe class PositionTest
             return pieceIndex switch
             {
                 (int)Piece.P or (int)Piece.p => position.PawnAdditionalEvaluation(ref evaluationContext, bucket, oppositeSideBucket, pieceSquareIndex, pieceIndex, sameSideKingSquare, oppositeSideKingSquare),
-                _ => position.AdditionalPieceEvaluation(ref evaluationContext, pieceSquareIndex, bucket, oppositeSideBucket, pieceIndex, pieceSide, enemyPawnAttacks, oppositeSideKingSquare)
+                (int)Piece.R or (int)Piece.r => position.RookAdditionalEvaluation(ref evaluationContext, pieceSquareIndex, bucket, oppositeSideBucket, pieceIndex, pieceSide, enemyPawnAttacks, oppositeSideKingSquare),
+                (int)Piece.B or (int)Piece.b => position.BishopAdditionalEvaluation(ref evaluationContext, pieceSquareIndex, pieceIndex, pieceSide, enemyPawnAttacks, oppositeSideKingSquare),
+                (int)Piece.N or (int)Piece.n => position.KnightAdditionalEvaluation(ref evaluationContext, pieceSquareIndex, pieceIndex, pieceSide, enemyPawnAttacks, oppositeSideKingSquare),
+                (int)Piece.Q or (int)Piece.q => position.QueenAdditionalEvaluation(ref evaluationContext, pieceSquareIndex, pieceIndex, pieceSide, enemyPawnAttacks, oppositeSideKingSquare),
+                _ => throw new(("Unexpected piece index: " + pieceIndex).ToString())
             };
         }
     }
