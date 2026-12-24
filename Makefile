@@ -23,6 +23,9 @@ publish:
 run:
 	dotnet run --project src/Lynx.Cli/Lynx.Cli.csproj -c Release
 
+bench:
+	dotnet run --project src/Lynx.Cli/Lynx.Cli.csproj -c Release "bench"
+
 # 'make -j4 test' runs the four suites in parallel, after a single build
 test: test-default test-configuration test-longrunning test-perft
 
