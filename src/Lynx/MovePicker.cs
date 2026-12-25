@@ -5,6 +5,7 @@ using System.Numerics;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Runtime.Intrinsics;
+using System.Runtime.Intrinsics.X86;
 
 namespace Lynx;
 
@@ -35,6 +36,8 @@ internal enum Stage
 [NonCopyable]
 internal unsafe ref struct MovePicker
 {
+    private const int NoIndex = -1;
+
     private readonly Bitboard _oppositeSideAttacks;
     private readonly ShortMove _ttMove;
     private readonly int _ply;
@@ -52,6 +55,7 @@ internal unsafe ref struct MovePicker
     private Stage _stage;
     private int _count;
     private int _index;
+    private int _nextBestIndex;
     private bool _ttMoveGenerated;
     private Move _firstKiller;
     private Move _secondKiller;
@@ -75,6 +79,7 @@ internal unsafe ref struct MovePicker
         _moves = moves;
         _moveScores = moveScores;
         _bufferLength = bufferLength;
+        _nextBestIndex = NoIndex;
 
         // If enabled, we prepare to filter out most moves that can't get the king out of check
         if (isInCheck)
@@ -255,6 +260,8 @@ internal unsafe ref struct MovePicker
                         // No more noisy moves, so their buffers can be reused
                         var quietMovesCount = MoveGenerator.GenerateAllQuiets(position, _moves, _bufferLength, _oppositeSideAttacks);
 
+                        Debug.Assert(_nextBestIndex == NoIndex);
+
                         // Removing moves already returned in previous stages, preserving the order of the rest
                         _count = 0;
                         _index = 0;
@@ -372,6 +379,44 @@ internal unsafe ref struct MovePicker
         return kept;
     }
 
+    /// <summary>
+    /// Picks in advance the move to be returned after the current one, and prefetches the TT entry of the position it leads to.
+    /// To be invoked before making the current move
+    /// </summary>
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    public void PrefetchNextMove(in TranspositionTable tt, Position position, int halfMovesWithoutCaptureOrPawnMove)
+    {
+        // Only when prefetching is available
+        if (!Sse.IsSupported)
+        {
+            return;
+        }
+
+        // Only in stages with multiple moves left
+        if (_index >= _count
+            || (_stage != Stage.GoodNoisyMovesStage && _stage != Stage.QuietMovesStage && _stage != Stage.BadNoisyMovesStage))
+        {
+            return;
+        }
+
+        _nextBestIndex = IndexOfFirstMax(new ReadOnlySpan<int>(_moveScores, _bufferLength), _index, _count);
+
+        // Not when the current move is the last one in good noisy moves stage
+        if (_stage == Stage.GoodNoisyMovesStage && _moveScores[_nextBestIndex] <= EvaluationConstants.GoodCaptureMoveCutoff)
+        {
+            return;
+        }
+
+        var move = _moves[_nextBestIndex];
+        var piece = move.Piece();
+
+        var nextHalfMovesCounter = (move.CapturedPiece() != (int)Piece.None || piece == (int)Piece.P || piece == (int)Piece.p)
+            ? 0
+            : halfMovesWithoutCaptureOrPawnMove + 1;
+
+        tt.PrefetchTTEntry(position.NextUniqueIdentifier(move), nextHalfMovesCounter);
+    }
+
     private bool TrySelectNext(int minScore, out Move move, out int score)
     {
         ref var movesRef = ref *_moves;
@@ -386,7 +431,11 @@ internal unsafe ref struct MovePicker
             // Incremental move sorting, inspired by https://github.com/jw1912/Chess-Challenge and suggested by toanth
             // There's no need to sort all the moves since most of them don't get checked anyway
             // So just find the first unsearched one with the best score and try it
-            var bestIndex = IndexOfFirstMax(new ReadOnlySpan<int>(_moveScores, _bufferLength), moveIndex, count);
+            var bestIndex = _nextBestIndex != NoIndex
+                ? _nextBestIndex
+                : IndexOfFirstMax(new ReadOnlySpan<int>(_moveScores, _bufferLength), moveIndex, count);
+
+            _nextBestIndex = NoIndex;
 
             // Swap only once, at the end: perf improvement over original implementation
             if (bestIndex != moveIndex)

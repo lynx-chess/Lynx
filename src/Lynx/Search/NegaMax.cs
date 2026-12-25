@@ -499,6 +499,7 @@ public sealed partial class Engine
                 : Game.HalfMovesWithoutCaptureOrPawnMove + 1;
 
             _tt.PrefetchTTEntry(position.NextUniqueIdentifier(move), nextHalfMovesCounter);
+            movePicker.PrefetchNextMove(in _tt, position, Game.HalfMovesWithoutCaptureOrPawnMove);
 
             var gameState = position.MakeMove(move);
 
