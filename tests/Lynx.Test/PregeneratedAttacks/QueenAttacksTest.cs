@@ -7,7 +7,7 @@ namespace Lynx.Test.PregeneratedAttacks;
 public class QueenAttacksTest
 {
     /// <summary>
-    /// Implicitly tests <see cref="AttackGenerator.InitializeBishopMagicAttacks"/> and <see cref="Constants.BishopMagicNumbers"/>
+    /// Implicitly tests <see cref="AttackGenerator.InitializeBishopAndRookMagicAttacks"/> and <see cref="Constants.BishopMagicNumbers"/>
     /// </summary>
     [TestCase(BS.a8, new BS[] { }, new[] {
             BS.b7, BS.c6, BS.d5, BS.e4, BS.f3, BS.g2, BS.h1,    // Bishop
@@ -61,7 +61,7 @@ public class QueenAttacksTest
     public void GetQueenAttacks(BS bishopSquare, BS[] occupiedSquares, BS[] attackedSquares)
     {
         // Arrange
-        var occupancy = BitBoardExtensions.Initialize(occupiedSquares);
+        var occupancy = BitboardExtensions.Initialize(occupiedSquares);
 
         // Act
         var attacks = Attacks.QueenAttacks((int)bishopSquare, occupancy);
@@ -77,15 +77,15 @@ public class QueenAttacksTest
         // Assert
         ValidateAttacks(attackedSquares, attacks);
 
-        static void ValidateAttacks(BS[] attackedSquares, BitBoard attacks)
+        static void ValidateAttacks(BS[] attackedSquares, Bitboard attacks)
         {
             foreach (var attackedSquare in attackedSquares)
             {
-                Assert.True(attacks.GetBit(attackedSquare));
-                attacks.PopBit(attackedSquare);
+                Assert.True(attacks.GetBit((int)attackedSquare));
+                attacks.PopBit((int)attackedSquare);
             }
 
-            Assert.AreEqual(default(BitBoard), attacks);
+            Assert.AreEqual(default(Bitboard), attacks);
         }
     }
 }

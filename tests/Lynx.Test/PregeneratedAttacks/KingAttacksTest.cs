@@ -4,7 +4,7 @@ using BS = Lynx.Model.BoardSquare;
 
 namespace Lynx.Test.PregeneratedAttacks;
 
-public class KingAttacksTest
+public unsafe class KingAttacksTest
 {
     [TestCase(BS.a8, new[] { BS.b8, BS.a7, BS.b7 })]
     [TestCase(BS.h8, new[] { BS.g8, BS.g7, BS.h7 })]
@@ -33,15 +33,15 @@ public class KingAttacksTest
         attacks = Attacks.KingAttacks[(int)kingSquare];
         ValidateAttacks(attackedSquares, attacks);
 
-        static void ValidateAttacks(BS[] attackedSquares, BitBoard attacks)
+        static void ValidateAttacks(BS[] attackedSquares, Bitboard attacks)
         {
             foreach (var attackedSquare in attackedSquares)
             {
-                Assert.True(attacks.GetBit(attackedSquare));
-                attacks.PopBit(attackedSquare);
+                Assert.True(attacks.GetBit((int)attackedSquare));
+                attacks.PopBit((int)attackedSquare);
             }
 
-            Assert.AreEqual(default(BitBoard), attacks);
+            Assert.AreEqual(default(Bitboard), attacks);
         }
     }
 }

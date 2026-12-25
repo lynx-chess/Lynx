@@ -26,7 +26,7 @@ public class RookAttacksTest
     public void GenerateRookAttacksOnTheFly(BS rookSquare, BS[] occupiedSquares, BS[] attackedSquares)
     {
         // Arrange
-        var occupiedBoard = BitBoardExtensions.Initialize(occupiedSquares);
+        var occupiedBoard = BitboardExtensions.Initialize(occupiedSquares);
 
         // Act
         var attacks = AttackGenerator.GenerateRookAttacksOnTheFly((int)rookSquare, occupiedBoard);
@@ -34,15 +34,15 @@ public class RookAttacksTest
         // Assert
         foreach (var attackedSquare in attackedSquares)
         {
-            Assert.True(attacks.GetBit(attackedSquare));
-            attacks.PopBit(attackedSquare);
+            Assert.True(attacks.GetBit((int)attackedSquare));
+            attacks.PopBit((int)attackedSquare);
         }
 
-        Assert.AreEqual(default(BitBoard), attacks);
+        Assert.AreEqual(default(Bitboard), attacks);
     }
 
     /// <summary>
-    /// Implicitly tests <see cref="AttackGenerator.InitializeRookMagicAttacks"/> and <see cref="Constants.RookMagicNumbers"/>
+    /// Implicitly tests <see cref="AttackGenerator.InitializeBishopAndRookMagicAttacks"/> and <see cref="Constants.RookMagicNumbers"/>
     /// </summary>
     [TestCase(BS.a8, new BS[] { }, new[] { BS.b8, BS.c8, BS.d8, BS.e8, BS.f8, BS.g8, BS.h8, BS.a7, BS.a6, BS.a5, BS.a4, BS.a3, BS.a2, BS.a1 })]
     [TestCase(BS.a8, new[] { BS.g8, BS.a2 }, new[] { BS.b8, BS.c8, BS.d8, BS.e8, BS.f8, BS.g8, BS.a7, BS.a6, BS.a5, BS.a4, BS.a3, BS.a2 })]
@@ -64,7 +64,7 @@ public class RookAttacksTest
     public void GetRookAttacks(BS rookSquare, BS[] occupiedSquares, BS[] attackedSquares)
     {
         // Arrange
-        var occupancy = BitBoardExtensions.Initialize(occupiedSquares);
+        var occupancy = BitboardExtensions.Initialize(occupiedSquares);
 
         // Act
         var attacks = Attacks.RookAttacks((int)rookSquare, occupancy);
@@ -73,16 +73,16 @@ public class RookAttacksTest
         // Assert
         ValidateAttacks(attackedSquares, attacks);
 
-        static void ValidateAttacks(BS[] attackedSquares, BitBoard attacks)
+        static void ValidateAttacks(BS[] attackedSquares, Bitboard attacks)
         {
             // Assert
             foreach (var attackedSquare in attackedSquares)
             {
-                Assert.True(attacks.GetBit(attackedSquare));
-                attacks.PopBit(attackedSquare);
+                Assert.True(attacks.GetBit((int)attackedSquare));
+                attacks.PopBit((int)attackedSquare);
             }
 
-            Assert.AreEqual(default(BitBoard), attacks);
+            Assert.AreEqual(default(Bitboard), attacks);
         }
     }
 }

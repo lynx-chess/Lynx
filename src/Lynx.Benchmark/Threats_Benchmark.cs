@@ -66,7 +66,7 @@ public class Threats_Benchmark : BaseBenchmark
     [Benchmark(Baseline = true)]
     public int Original()
     {
-        Span<BitBoard> buffer = stackalloc BitBoard[EvaluationContext.RequiredBufferSize];
+        Span<Bitboard> buffer = stackalloc Bitboard[EvaluationContext.RequiredBufferSize];
         var evaluationContext = new EvaluationContext(buffer);
 
         var total = 0;
@@ -86,7 +86,7 @@ public class Threats_Benchmark : BaseBenchmark
     [Benchmark]
     public int Optimized()
     {
-        Span<BitBoard> buffer = stackalloc BitBoard[EvaluationContext.RequiredBufferSize];
+        Span<Bitboard> buffer = stackalloc Bitboard[EvaluationContext.RequiredBufferSize];
         var evaluationContext = new EvaluationContext(buffer);
 
         var total = 0;
@@ -104,10 +104,10 @@ public class Threats_Benchmark : BaseBenchmark
     }
 }
 
-class Position_Threats_Benchmark
+unsafe class Position_Threats_Benchmark
 {
-    private readonly ulong[] _pieceBitBoards;
-    private readonly ulong[] _occupancyBitBoards;
+    private readonly ulong[] _pieceBitboards;
+    private readonly ulong[] _occupancyBitboards;
     private readonly int[] _board;
 
 #pragma warning disable RCS1085 // Use auto-implemented property
@@ -115,12 +115,12 @@ class Position_Threats_Benchmark
     /// <summary>
     /// Use <see cref="Piece"/> as index
     /// </summary>
-    public BitBoard[] PieceBitBoards => _pieceBitBoards;
+    public Bitboard[] PieceBitboards => _pieceBitboards;
 
     /// <summary>
     /// Black, White, Both
     /// </summary>
-    public BitBoard[] OccupancyBitBoards => _occupancyBitBoards;
+    public Bitboard[] OccupancyBitboards => _occupancyBitboards;
 
 #pragma warning restore RCS1085 // Use auto-implemented property
 
@@ -144,37 +144,30 @@ class Position_Threats_Benchmark
         KingThreatsBonus
     ];
 
-    /// <summary>
-    /// Beware, half move counter isn't take into account
-    /// Use alternative constructor instead and set it externally if relevant
-    /// </summary>
-    public Position_Threats_Benchmark(string fen) : this(FENParser.ParseFEN(fen))
+    public Position_Threats_Benchmark(string fen)
     {
-    }
+        _pieceBitboards = new Bitboard[Position.PieceBitboardsLength];
+        _occupancyBitboards = new Bitboard[Position.OccupancyBitboardsLength];
+        _board = new int[Position.BoardLength];
 
-    public Position_Threats_Benchmark(ParseFENResult parsedFEN)
-    {
-        _pieceBitBoards = parsedFEN.PieceBitBoards;
-        _occupancyBitBoards = parsedFEN.OccupancyBitBoards;
-        _board = parsedFEN.Board;
+        _ = FENParser.ParseFEN(fen, _pieceBitboards, _occupancyBitboards, _board);
     }
 
     public void CalculateThreats(ref EvaluationContext evaluationContext)
     {
-        var occupancy = _occupancyBitBoards[(int)Side.Both];
+        var occupancy = _occupancyBitboards[(int)Side.Both];
         ref var attacksByWhite = ref evaluationContext.AttacksBySide[(int)Side.White];
         ref var attacksByBlack = ref evaluationContext.AttacksBySide[(int)Side.Black];
 
         for (int pieceIndex = (int)Piece.P; pieceIndex <= (int)Piece.K; ++pieceIndex)
         {
-            var board = _pieceBitBoards[pieceIndex];
-            var attacks = MoveGenerator._pieceAttacks[pieceIndex];
+            var board = _pieceBitboards[pieceIndex];
 
             ref var existingAttacks = ref evaluationContext.Attacks[pieceIndex];
             while (board != 0)
             {
                 board = board.WithoutLS1B(out var square);
-                existingAttacks |= attacks(square, occupancy);
+                existingAttacks |= MoveGenerator.PieceAttacks(pieceIndex, square, occupancy);
             }
 
             attacksByWhite |= existingAttacks;
@@ -182,14 +175,13 @@ class Position_Threats_Benchmark
 
         for (int pieceIndex = (int)Piece.p; pieceIndex <= (int)Piece.k; ++pieceIndex)
         {
-            var board = _pieceBitBoards[pieceIndex];
-            var attacks = MoveGenerator._pieceAttacks[pieceIndex];
+            var board = _pieceBitboards[pieceIndex];
 
             ref var existingAttacks = ref evaluationContext.Attacks[pieceIndex];
             while (board != 0)
             {
                 board = board.WithoutLS1B(out var square);
-                existingAttacks |= attacks(square, occupancy);
+                existingAttacks |= MoveGenerator.PieceAttacks(pieceIndex, square, occupancy);
             }
 
             attacksByBlack |= existingAttacks;
@@ -200,7 +192,7 @@ class Position_Threats_Benchmark
     public int Threats_Original(EvaluationContext evaluationContext, int oppositeSide)
     {
         var oppositeSideOffset = Utils.PieceOffset(oppositeSide);
-        var oppositeSidePieces = _occupancyBitBoards[oppositeSide];
+        var oppositeSidePieces = _occupancyBitboards[oppositeSide];
         int packedBonus = 0;
 
         var attacks = evaluationContext.Attacks;
@@ -240,7 +232,7 @@ class Position_Threats_Benchmark
     public int Threats_Optimized(EvaluationContext evaluationContext, int oppositeSide)
     {
         var oppositeSideOffset = Utils.PieceOffset(oppositeSide);
-        var oppositeSidePieces = _occupancyBitBoards[oppositeSide];
+        var oppositeSidePieces = _occupancyBitboards[oppositeSide];
         int packedBonus = 0;
 
         var attacks = evaluationContext.Attacks;

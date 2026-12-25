@@ -51,7 +51,7 @@ namespace Lynx.Benchmark;
 
 #pragma warning disable RCS1058, IDE0054 // Use compound assignment
 
-public class PieceAtSquare_Benchmark : BaseBenchmark
+public unsafe class PieceAtSquare_Benchmark : BaseBenchmark
 {
     [Benchmark(Baseline = true)]
     public int KnowingColor()
@@ -60,11 +60,11 @@ public class PieceAtSquare_Benchmark : BaseBenchmark
 
         var position = new Position(Constants.TrickyTestPositionFEN);
 
-        for (int i = 0; i < position.PieceBitBoards.Length; i++)
+        for (int i = 0; i < Position.PieceBitboardsLength; i++)
         {
-            ulong bb = position.PieceBitBoards[i];
+            ulong bb = position.PieceBitboards[i];
 
-            while (bb == default)
+            while (bb.NotEmpty())
             {
                 var square = bb.GetLS1BIndex();
                 bb.ResetLS1B();
@@ -83,14 +83,14 @@ public class PieceAtSquare_Benchmark : BaseBenchmark
 
         var position = new Position(Constants.TrickyTestPositionFEN);
 
-        for (int i = 0; i < position.PieceBitBoards.Length; i += 4)
+        for (int i = 0; i < Position.PieceBitboardsLength; i += 4)
         {
-            ulong bb1 = position.PieceBitBoards[i];
-            ulong bb2 = position.PieceBitBoards[i + 1];
-            ulong bb3 = position.PieceBitBoards[i + 2];
-            ulong bb4 = position.PieceBitBoards[i + 3];
+            ulong bb1 = position.PieceBitboards[i];
+            ulong bb2 = position.PieceBitboards[i + 1];
+            ulong bb3 = position.PieceBitboards[i + 2];
+            ulong bb4 = position.PieceBitboards[i + 3];
 
-            while (bb1 == default)
+            while (bb1.NotEmpty())
             {
                 var square = bb1.GetLS1BIndex();
                 bb1.ResetLS1B();
@@ -98,7 +98,7 @@ public class PieceAtSquare_Benchmark : BaseBenchmark
                 result = result + PieceAt_KnowingColor(position, square);
             }
 
-            while (bb2 == default)
+            while (bb2.NotEmpty())
             {
                 var square = bb2.GetLS1BIndex();
                 bb2.ResetLS1B();
@@ -106,7 +106,7 @@ public class PieceAtSquare_Benchmark : BaseBenchmark
                 result = result + PieceAt_KnowingColor(position, square);
             }
 
-            while (bb3 == default)
+            while (bb3.NotEmpty())
             {
                 var square = bb3.GetLS1BIndex();
                 bb3.ResetLS1B();
@@ -114,7 +114,7 @@ public class PieceAtSquare_Benchmark : BaseBenchmark
                 result = result + PieceAt_KnowingColor(position, square);
             }
 
-            while (bb4 == default)
+            while (bb4.NotEmpty())
             {
                 var square = bb4.GetLS1BIndex();
                 bb4.ResetLS1B();
@@ -133,11 +133,11 @@ public class PieceAtSquare_Benchmark : BaseBenchmark
 
         var position = new Position(Constants.TrickyTestPositionFEN);
 
-        for (int i = 0; i < position.PieceBitBoards.Length; i++)
+        for (int i = 0; i < Position.PieceBitboardsLength; i++)
         {
-            ulong bb = position.PieceBitBoards[i];
+            ulong bb = position.PieceBitboards[i];
 
-            while (bb == default)
+            while (bb.NotEmpty())
             {
                 var square = bb.GetLS1BIndex();
                 bb.ResetLS1B();
@@ -156,14 +156,14 @@ public class PieceAtSquare_Benchmark : BaseBenchmark
 
         var position = new Position(Constants.TrickyTestPositionFEN);
 
-        for (int i = 0; i < position.PieceBitBoards.Length; i += 4)
+        for (int i = 0; i < Position.PieceBitboardsLength; i += 4)
         {
-            ulong bb1 = position.PieceBitBoards[i];
-            ulong bb2 = position.PieceBitBoards[i + 1];
-            ulong bb3 = position.PieceBitBoards[i + 2];
-            ulong bb4 = position.PieceBitBoards[i + 3];
+            ulong bb1 = position.PieceBitboards[i];
+            ulong bb2 = position.PieceBitboards[i + 1];
+            ulong bb3 = position.PieceBitboards[i + 2];
+            ulong bb4 = position.PieceBitboards[i + 3];
 
-            while (bb1 == default)
+            while (bb1.NotEmpty())
             {
                 var square = bb1.GetLS1BIndex();
                 bb1.ResetLS1B();
@@ -171,7 +171,7 @@ public class PieceAtSquare_Benchmark : BaseBenchmark
                 result = result + PieceAt(position, square);
             }
 
-            while (bb2 == default)
+            while (bb2.NotEmpty())
             {
                 var square = bb2.GetLS1BIndex();
                 bb2.ResetLS1B();
@@ -179,7 +179,7 @@ public class PieceAtSquare_Benchmark : BaseBenchmark
                 result = result + PieceAt(position, square);
             }
 
-            while (bb3 == default)
+            while (bb3.NotEmpty())
             {
                 var square = bb3.GetLS1BIndex();
                 bb3.ResetLS1B();
@@ -187,7 +187,7 @@ public class PieceAtSquare_Benchmark : BaseBenchmark
                 result = result + PieceAt(position, square);
             }
 
-            while (bb4 == default)
+            while (bb4.NotEmpty())
             {
                 var square = bb4.GetLS1BIndex();
                 bb4.ResetLS1B();
@@ -203,13 +203,13 @@ public class PieceAtSquare_Benchmark : BaseBenchmark
     {
         int targetPiece = (int)Piece.P;    // Important to initialize to P or p, due to en-passant captures
 
-        var offset = Utils.PieceOffset(position.Side);
+        var offset = Utils.PieceOffset((int)position.Side);
         var oppositePawnIndex = (int)Piece.p - offset;
 
         var limit = (int)Piece.k - offset;
         for (int pieceIndex = oppositePawnIndex; pieceIndex < limit; ++pieceIndex)
         {
-            if (position.PieceBitBoards[pieceIndex].GetBit(targetSquare))
+            if (position.PieceBitboards[pieceIndex].GetBit(targetSquare))
             {
                 targetPiece = pieceIndex;
                 break;
@@ -224,15 +224,15 @@ public class PieceAtSquare_Benchmark : BaseBenchmark
     /// </summary>
     private static int PieceAt(Position position, int targetSquare)
     {
-        var bit = BitBoardExtensions.SquareBit(targetSquare);
+        var bit = BitboardExtensions.SquareBit(targetSquare);
 
         Side color;
 
-        if ((position.OccupancyBitBoards[(int)Side.Black] & bit) != default)
+        if ((position.OccupancyBitboards[(int)Side.Black] & bit) != default)
         {
             color = Side.Black;
         }
-        else if ((position.OccupancyBitBoards[(int)Side.White] & bit) != default)
+        else if ((position.OccupancyBitboards[(int)Side.White] & bit) != default)
         {
             color = Side.White;
         }
@@ -241,11 +241,11 @@ public class PieceAtSquare_Benchmark : BaseBenchmark
             return (int)Piece.None;
         }
 
-        var offset = Utils.PieceOffset(color);
+        var offset = Utils.PieceOffset((int)color);
 
         for (int pieceIndex = offset; pieceIndex < 6 + offset; ++pieceIndex)
         {
-            if (!(position.PieceBitBoards[pieceIndex] & bit).Empty())
+            if (!(position.PieceBitboards[pieceIndex] & bit).Empty())
             {
                 return pieceIndex;
             }

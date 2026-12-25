@@ -189,8 +189,7 @@ public class TryParseFromUCIString_Benchmark : BaseBenchmark
         public TryParseFromUCIString_Benchmark_Game(ReadOnlySpan<char> fen)
         {
             CurrentPosition = new Position(Constants.InitialPositionFEN);
-            var parsedFen = FENParser.ParseFEN(fen);
-            CurrentPosition.PopulateFrom(parsedFen);
+            var parsedFen = CurrentPosition.PopulateFrom(fen);
 
             if (!CurrentPosition.IsValid())
             {
@@ -207,9 +206,6 @@ public class TryParseFromUCIString_Benchmark : BaseBenchmark
 
         public TryParseFromUCIString_Benchmark_Game(ReadOnlySpan<char> fen, ReadOnlySpan<char> rawMoves, Span<Range> rangeSpan, Move[] movePool) : this(fen)
         {
-            Span<BitBoard> buffer = stackalloc BitBoard[EvaluationContext.RequiredBufferSize];
-            var evaluationContext = new EvaluationContext(buffer);
-
             for (int i = 0; i < rangeSpan.Length; ++i)
             {
                 if (rangeSpan[i].Start.Equals(rangeSpan[i].End))
@@ -218,7 +214,7 @@ public class TryParseFromUCIString_Benchmark : BaseBenchmark
                 }
                 var moveString = rawMoves[rangeSpan[i]];
 
-                var moveList = MoveGenerator.GenerateAllMoves(CurrentPosition, ref evaluationContext, movePool);
+                var moveList = MoveGenerator.GenerateAllMoves(CurrentPosition, movePool);
 
                 if (!MoveExtensions.TryParseFromUCIString(moveString, moveList, out var parsedMove))
                 {

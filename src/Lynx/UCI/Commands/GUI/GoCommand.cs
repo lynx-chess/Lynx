@@ -72,13 +72,11 @@ public sealed class GoCommand
     public int MoveTime { get; }
     public bool Infinite { get; }
     public bool Ponder { get; }
+    public ulong Nodes { get; }
 
-    public static int Nodes => throw new NotSupportedException();
     public static int Mate => throw new NotSupportedException();
 
-#pragma warning disable CA1002 // Do not expose generic lists
-    public static List<string> SearchMoves => throw new NotSupportedException();
-#pragma warning restore CA1002 // Do not expose generic lists
+    public string[] SearchMoves { get; } = [];
 
     public GoCommand(string command)
     {
@@ -87,7 +85,7 @@ public sealed class GoCommand
         Span<Range> ranges = stackalloc Range[commandAsSpan.Length];
         var rangesLength = commandAsSpan.Split(ranges, ' ', StringSplitOptions.RemoveEmptyEntries);
 
-#pragma warning disable S127 // "for" loop stop conditions should be invariant
+#pragma warning disable S127, MA0071 // "for" loop stop conditions should be invariant, avoid redundant else
         for (int i = 1; i < rangesLength; i++)
         {
             var key = commandAsSpan[ranges[i]];
@@ -213,26 +211,51 @@ public sealed class GoCommand
             }
             else if (key.Equals(NodesSpan, StringComparison.OrdinalIgnoreCase))
             {
-                _logger.Warn("nodes not supported in go command, it will be safely ignored");
-                ++i;
+                if (ulong.TryParse(commandAsSpan[ranges[++i]], out var value))
+                {
+                    Nodes = value;
+                }
             }
             else if (key.Equals(MateSpan, StringComparison.OrdinalIgnoreCase))
             {
                 _logger.Warn("mate not supported in go command, it will be safely ignored");
-                ++i;
+                i++;
             }
             else if (key.Equals(SearchmovesSpan, StringComparison.OrdinalIgnoreCase))
             {
-                const string message = "searchmoves not supported in go command";
-                _logger.Error(message);
-                throw new NotSupportedException(message);
+                var searchMoves = new List<string>(rangesLength - i - 1);
+
+                while (i + 1 < rangesLength && IsValidUCIMove(commandAsSpan[ranges[i + 1]]))
+                {
+                    i++;
+                    searchMoves.Add(commandAsSpan[ranges[i]].ToString());
+                }
+
+                SearchMoves = [.. searchMoves];
             }
             else
             {
                 _logger.Warn("{0} not supported in go command, attempting to continue command parsing", key.ToString());
             }
         }
-#pragma warning restore S127 // "for" loop stop conditions should be invariant
+#pragma warning restore S127, MA0071 // "for" loop stop conditions should be invariant, avoid redundant else
+    }
+
+    /// <summary>
+    /// Essentially [a-h][1-8][a-h][1-8][nbrqNBRQ]?
+    /// </summary>
+    internal static bool IsValidUCIMove(ReadOnlySpan<char> token)
+    {
+        if (token.Length is not (4 or 5))
+        {
+            return false;
+        }
+
+        return token[0] is >= 'a' and <= 'h'
+            && token[1] is >= '1' and <= '8'
+            && token[2] is >= 'a' and <= 'h'
+            && token[3] is >= '1' and <= '8'
+            && (token.Length == 4 || token[4] is 'n' or 'b' or 'r' or 'q' or 'N' or 'B' or 'R' or 'Q');
     }
 
     public static string Init() => Id;

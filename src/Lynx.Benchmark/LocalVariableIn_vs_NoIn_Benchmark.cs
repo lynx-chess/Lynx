@@ -58,10 +58,10 @@ public class LocalVariableIn_vs_NoIn_Benchmark : BaseBenchmark
     private int Score(Move move, in Position position) => move.OldScore(in position);
 }
 
-public static class BenchmarkLegacyMoveExtensions
+public static unsafe class BenchmarkLegacyMoveExtensions
 {
     /// <summary>
-    /// Returns the score evaluation of a move taking into account <see cref="EvaluationConstants.MostValueableVictimLeastValuableAttacker"/>
+    /// Returns the score evaluation of a move taking into account <see cref="EvaluationConstants.MostValuableVictimLeastValuableAttacker"/>
     /// </summary>
     /// <param name="position">The position that precedes a move</param>
     /// <returns>The higher the score is, the more valuable is the captured piece and the less valuable is the piece that makes the such capture</returns>
@@ -76,21 +76,21 @@ public static class BenchmarkLegacyMoveExtensions
             int targetPiece = (int)Piece.P;    // Important to initialize to P or p, due to en-passant captures
 
             var targetSquare = move.TargetSquare();
-            var oppositeSide = Utils.OppositeSide(position.Side);
+            var oppositeSide = Utils.OppositeSide((int)position.Side);
             var oppositeSideOffset = Utils.PieceOffset(oppositeSide);
             var oppositePawnIndex = (int)Piece.P + oppositeSideOffset;
 
             var limit = (int)Piece.K + oppositeSideOffset;
             for (int pieceIndex = oppositePawnIndex; pieceIndex < limit; ++pieceIndex)
             {
-                if (position.PieceBitBoards[pieceIndex].GetBit(targetSquare))
+                if (position.PieceBitboards[pieceIndex].GetBit(targetSquare))
                 {
                     targetPiece = pieceIndex;
                     break;
                 }
             }
 
-            return EvaluationConstants.BadCaptureMoveBaseScoreValue + EvaluationConstants.MostValueableVictimLeastValuableAttacker[sourcePiece][targetPiece];
+            return EvaluationConstants.BadCaptureMoveBaseScoreValue + EvaluationConstants.MostValuableVictimLeastValuableAttacker[sourcePiece][targetPiece];
         }
         else if (killerMoves is not null && plies is not null)
         {

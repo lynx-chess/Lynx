@@ -490,9 +490,8 @@ public partial class ParseGame_Benchmark : BaseBenchmark
 
         public OriginalGame(ReadOnlySpan<char> fen)
         {
-            var parsedFen = FENParser.ParseFEN(fen);
             CurrentPosition = new Position(Constants.InitialPositionFEN);
-            CurrentPosition.PopulateFrom(parsedFen);
+            var parsedFen = CurrentPosition.PopulateFrom(fen);
             if (!CurrentPosition.IsValid())
             {
                 _logger.Warn("Invalid position detected: {FEN}", fen.ToString());
@@ -567,8 +566,7 @@ public partial class ParseGame_Benchmark : BaseBenchmark
         public ImprovedGame(ReadOnlySpan<char> fen)
         {
             CurrentPosition = new Position(Constants.InitialPositionFEN);
-            var parsedFen = FENParser.ParseFEN(fen);
-            CurrentPosition.PopulateFrom(parsedFen);
+            var parsedFen = CurrentPosition.PopulateFrom(fen);
 
             if (!CurrentPosition.IsValid())
             {
@@ -650,8 +648,7 @@ public partial class ParseGame_Benchmark : BaseBenchmark
         public ImprovedGame2(ReadOnlySpan<char> fen)
         {
             CurrentPosition = new Position(Constants.InitialPositionFEN);
-            var parsedFen = FENParser.ParseFEN(fen);
-            CurrentPosition.PopulateFrom(parsedFen);
+            var parsedFen = CurrentPosition.PopulateFrom(fen);
 
             if (!CurrentPosition.IsValid())
             {
@@ -668,9 +665,6 @@ public partial class ParseGame_Benchmark : BaseBenchmark
 
         public ImprovedGame2(ReadOnlySpan<char> fen, ReadOnlySpan<char> rawMoves, Span<Range> rangeSpan, Move[] movePool) : this(fen)
         {
-            Span<BitBoard> buffer = stackalloc BitBoard[EvaluationContext.RequiredBufferSize];
-            var evaluationContext = new EvaluationContext(buffer);
-
             for (int i = 0; i < rangeSpan.Length; ++i)
             {
                 if (rangeSpan[i].Start.Equals(rangeSpan[i].End))
@@ -679,7 +673,7 @@ public partial class ParseGame_Benchmark : BaseBenchmark
                 }
                 var moveString = rawMoves[rangeSpan[i]];
 
-                var moveList = MoveGenerator.GenerateAllMoves(CurrentPosition, ref evaluationContext, movePool);
+                var moveList = MoveGenerator.GenerateAllMoves(CurrentPosition, movePool);
 
                 if (!MoveExtensions.TryParseFromUCIString(moveString, moveList, out var parsedMove))
                 {

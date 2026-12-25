@@ -24,10 +24,10 @@ public class RookOccupancyTest
 
         foreach (var attackedSquare in attackedSquares)
         {
-            Assert.True(attacks.GetBit(attackedSquare));
-            attacks.PopBit(attackedSquare);
+            Assert.True(attacks.GetBit((int)attackedSquare));
+            attacks.PopBit((int)attackedSquare);
         }
 
-        Assert.AreEqual(default(BitBoard), attacks);
+        Assert.AreEqual(default(Bitboard), attacks);
     }
 }
