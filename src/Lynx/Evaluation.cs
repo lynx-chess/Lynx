@@ -35,7 +35,11 @@ public unsafe partial class Position
     /// Evaluates material and position in a NegaMax style.
     /// That is, positive scores always favour playing <see cref="_side"/>.
     /// </summary>
+#if LYNX_MONO
+    [MethodImpl(MethodImplOptions.NoInlining)]
+#else
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
+#endif
     public (int Score, int Phase) StaticEvaluation(int movesWithoutCaptureOrPawnMove, PawnTableElement[] pawnEvalTable, ref EvaluationContext evaluationContext)
     {
         //var result = OnlineTablebaseProber.EvaluationSearch(this, movesWithoutCaptureOrPawnMove, cancellationToken);
@@ -300,6 +304,10 @@ public unsafe partial class Position
         packedScore +=
             EvaluationTablesPinned.TotalKingRingAttacksBonus[Math.Min(13, evaluationContext.WhiteKingRingAttacks)]
             - EvaluationTablesPinned.TotalKingRingAttacksBonus[Math.Min(13, evaluationContext.BlackKingRingAttacks)];
+
+        // Weak king ring squares
+        packedScore += WeakKingRingSquares(ref evaluationContext, whiteKing, (int)Side.White, (int)Side.Black)
+            - WeakKingRingSquares(ref evaluationContext, blackKing, (int)Side.Black, (int)Side.White);
 
         // Bishop pair bonus
         if (PieceBitboards[(int)Piece.B].CountBits() >= 2)
@@ -950,6 +958,29 @@ public unsafe partial class Position
 
         return (KingShieldBonus * (kingShieldCount - nonAttackedShieldCount))
             + (KingShieldNonAttackedBonus * nonAttackedShieldCount);
+    }
+
+    /// <summary>
+    /// Squares of our king ring attacked by the enemy and not protected by our pawns, knights, bishops or rooks
+    /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal static int WeakKingRingSquares(ref EvaluationContext evaluationContext, int kingSquare, int side, int oppositeSide)
+    {
+        Debug.Assert((uint)kingSquare < KingRing.Length);
+
+        var offset = Utils.PieceOffset(side);
+        var attacks = evaluationContext.Attacks;
+
+        var protectedSquares = attacks[(int)Piece.P + offset]
+            | attacks[(int)Piece.N + offset]
+            | attacks[(int)Piece.B + offset]
+            | attacks[(int)Piece.R + offset];
+
+        var weakSquares = EvaluationTablesPinned.KingRing[kingSquare]
+            & evaluationContext.AttacksBySide[oppositeSide]
+            & (~protectedSquares);
+
+        return WeakKingRingSquarePenalty * weakSquares.CountBits();
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
