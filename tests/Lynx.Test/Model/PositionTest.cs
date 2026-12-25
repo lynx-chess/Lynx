@@ -849,6 +849,26 @@ public unsafe class PositionTest
         Assert.AreEqual(UnpackMG(BishopMobilityBonus[sideToMoveMobilityCount]) - UnpackMG(BishopMobilityBonus[nonSideToMoveMobilityCount]), evaluation);
     }
 
+    [TestCase("4k3/8/8/r7/8/8/8/R3K3 w - - 0 1", 3, 3, Description = "Both rooks attack a2, a3 and a4")]
+    [TestCase("r3k3/8/8/8/R7/8/8/4K3 b - - 0 1", 3, 3, Description = "Previous one mirrored")]
+    [TestCase("4k3/8/8/rp6/8/8/8/R3K3 w - - 0 1", 2, 3, Description = "a4 is protected by a black pawn")]
+    [TestCase("r3k3/8/8/8/RP6/8/8/4K3 b - - 0 1", 3, 2, Description = "Previous one mirrored")]
+    [TestCase("4k3/8/8/rp6/1N6/8/8/R3K3 w - - 0 1", 3, 3, Description = "a6 is now attacked by both sides, but a2 is attacked twice by white and only once by black")]
+    [TestCase("r3k3/8/8/1n6/RP6/8/8/4K3 b - - 0 1", 3, 3, Description = "Previous one mirrored")]
+    [TestCase("3rk3/8/8/8/R6r/8/8/3RK3 w - - 0 1", 13, 13, Description = "d4 is attacked twice by both sides")]
+    [TestCase("3rk3/8/8/r6R/8/8/8/3RK3 b - - 0 1", 13, 13, Description = "Previous one mirrored")]
+    public void StaticEvaluation_RestrictedSquares(string fen, int whiteCount, int blackCount)
+    {
+        var position = new Position(fen);
+
+        Span<Bitboard> buffer = stackalloc Bitboard[EvaluationContext.RequiredBufferSize];
+        var evaluationContext = new EvaluationContext(buffer);
+        position.StaticEvaluation(0, new PawnTableElement[Constants.KingPawnHashSize], ref evaluationContext);
+
+        Assert.AreEqual(whiteCount * RestrictedSquaresBonus, Position.RestrictedSquares(ref evaluationContext, (int)Side.White, (int)Side.Black));
+        Assert.AreEqual(blackCount * RestrictedSquaresBonus, Position.RestrictedSquares(ref evaluationContext, (int)Side.Black, (int)Side.White));
+    }
+
     /// <summary>
     /// 8   n . . . k . . .
     /// 7   . p . . . . . .
