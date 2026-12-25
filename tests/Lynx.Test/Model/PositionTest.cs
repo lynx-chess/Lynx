@@ -752,8 +752,56 @@ public unsafe class PositionTest
         var evaluationContext = new EvaluationContext(buffer);
         position.StaticEvaluation(0, new PawnTableElement[Constants.KingPawnHashSize], ref evaluationContext);
 
-        Assert.AreEqual(whiteCount * WeakKingRingSquarePenalty, Position.WeakKingRingSquares(ref evaluationContext, position.WhiteKingSquare, (int)Side.White, (int)Side.Black));
-        Assert.AreEqual(blackCount * WeakKingRingSquarePenalty, Position.WeakKingRingSquares(ref evaluationContext, position.BlackKingSquare, (int)Side.Black, (int)Side.White));
+        Assert.AreEqual(whiteCount, Position.WeakKingRingSquares(ref evaluationContext, position.WhiteKingSquare, (int)Side.White, (int)Side.Black));
+        Assert.AreEqual(blackCount, Position.WeakKingRingSquares(ref evaluationContext, position.BlackKingSquare, (int)Side.Black, (int)Side.White));
+    }
+
+    /// <summary>
+    /// White attacks increase the danger of the black king, and the other way around
+    /// </summary>
+    [TestCase("7k/8/5P2/8/8/8/8/K7 w - - 0 1", Piece.P, 1, 0, 0, Description = "g7")]
+    [TestCase("k7/8/8/8/8/5p2/8/7K b - - 0 1", Piece.p, 1, 0, 0, Description = "Previous one mirrored")]
+    [TestCase("7k/8/8/4N3/8/8/8/K7 w - - 0 1", Piece.N, 1, 2, 0, Description = "g6. Nf7+ and Ng6+ are safe")]
+    [TestCase("k7/8/8/8/4n3/8/8/7K b - - 0 1", Piece.n, 1, 2, 0, Description = "Previous one mirrored")]
+    [TestCase("7k/8/8/8/8/4B3/8/K7 w - - 0 1", Piece.B, 1, 1, 0, Description = "h6. Bd4+ is safe")]
+    [TestCase("k7/8/4b3/8/8/8/8/7K b - - 0 1", Piece.b, 1, 1, 0, Description = "Previous one mirrored")]
+    [TestCase("7k/8/8/8/8/8/8/K5R1 w - - 0 1", Piece.R, 3, 1, 1, Description = "g6, g7 and g8. Rh1+ is safe, Rg8+ isn't")]
+    [TestCase("k5r1/8/8/8/8/8/8/7K b - - 0 1", Piece.r, 3, 1, 1, Description = "Previous one mirrored")]
+    [TestCase("7k/8/8/8/8/1K6/8/6Q1 w - - 0 1", Piece.Q, 3, 4, 2, Description = "g6, g7 and g8. Qa1+, Qd4+, Qh1+ and Qh2+ are safe, Qg7+ and Qg8+ aren't")]
+    [TestCase("6q1/8/1k6/8/8/8/8/7K b - - 0 1", Piece.q, 3, 4, 2, Description = "Previous one mirrored")]
+    public void StaticEvaluation_KingDanger(string fen, Piece piece, int ringAttacksCount, int safeChecksCount, int unsafeChecksCount)
+    {
+        var position = new Position(fen);
+
+        Span<Bitboard> buffer = stackalloc Bitboard[EvaluationContext.RequiredBufferSize];
+        var evaluationContext = new EvaluationContext(buffer);
+        position.StaticEvaluation(0, new PawnTableElement[Constants.KingPawnHashSize], ref evaluationContext);
+
+        var isWhite = piece <= Piece.K;
+        var pieceType = (int)piece % 6;
+
+        int[] ringAttackDanger = [KingDangerPawnRingAttack, KingDangerKnightRingAttack, KingDangerBishopRingAttack, KingDangerRookRingAttack, KingDangerQueenRingAttack];
+
+        var expectedDanger = (ringAttacksCount * ringAttackDanger[pieceType])
+            + (safeChecksCount * KingDangerSafeCheck[pieceType])
+            + (unsafeChecksCount * KingDangerUnsafeCheck[pieceType]);
+
+        Assert.AreEqual(isWhite ? 0 : expectedDanger, evaluationContext.WhiteKingDanger);
+        Assert.AreEqual(isWhite ? expectedDanger : 0, evaluationContext.BlackKingDanger);
+    }
+
+    [TestCase(-1024, -128)]
+    [TestCase(-128, -16)]
+    [TestCase(0, 0)]
+    [TestCase(128, 32)]
+    [TestCase(512, 320)]
+    [TestCase(1024, 1152)]
+    [TestCase(MaxKingDanger, 4352)]
+    [TestCase(MaxKingDanger + 1, 4352)]
+    [TestCase(int.MaxValue, 4352)]
+    public void KingDangerActivation(int danger, int expectedBonus)
+    {
+        Assert.AreEqual(expectedBonus, Position.AdjustKingDanger(danger));
     }
 
     /// <summary>

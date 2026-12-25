@@ -9,12 +9,13 @@ namespace Lynx;
 public static unsafe class EvaluationTablesPinned
 {
     public static readonly int* PieceProtectedByPawnBonus = CopyToPinnedArray(EvaluationParams.PieceProtectedByPawnBonus);
-    public static readonly int* TotalKingRingAttacksBonus = CopyToPinnedArray(EvaluationParams.TotalKingRingAttacksBonus);
     public static readonly int* PawnIslandsBonus = CopyToPinnedArray(EvaluationParams.PawnIslandsBonus);
     public static readonly int* KingMobilityBonus = CopyToPinnedArray(EvaluationParams.KingMobilityBonus);
     public static readonly int* VirtualKingMobilityBonus = CopyToPinnedArray(EvaluationParams.VirtualKingMobilityBonus);
     public static readonly int* UnsafeCheckBonus = CopyToPinnedArray(EvaluationParams.UnsafeCheckBonus);
     public static readonly int* SafeCheckBonus = CopyToPinnedArray(EvaluationParams.SafeCheckBonus);
+    public static readonly int* KingDangerUnsafeCheck = CopyToPinnedArray(EvaluationParams.KingDangerUnsafeCheck);
+    public static readonly int* KingDangerSafeCheck = CopyToPinnedArray(EvaluationParams.KingDangerSafeCheck);
     public static readonly int* RookMobilityBonus = CopyToPinnedArray(EvaluationParams.RookMobilityBonus);
     public static readonly int* QueenMobilityBonus = CopyToPinnedArray(EvaluationParams.QueenMobilityBonus);
     public static readonly int* PawnPhalanxBonus = CopyToPinnedArray(EvaluationParams.PawnPhalanxBonus);

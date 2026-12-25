@@ -71,11 +71,11 @@ public unsafe partial class Position
 
         Debug.Assert((uint)blackKing < KingRing.Length);
         int whitePawnKingRingAttacks = (whitePawnAttacks & EvaluationTablesPinned.KingRing[blackKing]).CountBits();
-        evaluationContext.IncreaseKingRingAttacks((int)Side.White, whitePawnKingRingAttacks);
+        evaluationContext.IncreaseEnemyKingDanger((int)Side.White, KingDangerPawnRingAttack * whitePawnKingRingAttacks);
 
         Debug.Assert((uint)whiteKing < KingRing.Length);
         int blackPawnKingRingAttacks = (blackPawnAttacks & EvaluationTablesPinned.KingRing[whiteKing]).CountBits();
-        evaluationContext.IncreaseKingRingAttacks((int)Side.Black, blackPawnKingRingAttacks);
+        evaluationContext.IncreaseEnemyKingDanger((int)Side.Black, KingDangerPawnRingAttack * blackPawnKingRingAttacks);
 
         if (!IsIncrementalEval)
         {
@@ -158,17 +158,6 @@ public unsafe partial class Position
 
         AssertAttackPopulation(ref evaluationContext);
 
-        // Total king rings attacks
-        Debug.Assert((uint)Math.Min(13, evaluationContext.WhiteKingRingAttacks) < TotalKingRingAttacksBonus.Length);
-        Debug.Assert((uint)Math.Min(13, evaluationContext.BlackKingRingAttacks) < TotalKingRingAttacksBonus.Length);
-        packedScore +=
-            EvaluationTablesPinned.TotalKingRingAttacksBonus[Math.Min(13, evaluationContext.WhiteKingRingAttacks)]
-            - EvaluationTablesPinned.TotalKingRingAttacksBonus[Math.Min(13, evaluationContext.BlackKingRingAttacks)];
-
-        // Weak king ring squares
-        packedScore += WeakKingRingSquares(ref evaluationContext, whiteKing, (int)Side.White, (int)Side.Black)
-            - WeakKingRingSquares(ref evaluationContext, blackKing, (int)Side.Black, (int)Side.White);
-
         // Bishop pair bonus
         if (PieceBitboards[(int)Piece.B].CountBits() >= 2)
         {
@@ -192,6 +181,10 @@ public unsafe partial class Position
         // Checks
         packedScore += Checks(ref evaluationContext, (int)Side.White, (int)Side.Black)
             - Checks(ref evaluationContext, (int)Side.Black, (int)Side.White);
+
+        // King danger
+        packedScore += KingDanger(ref evaluationContext, blackKing, (int)Side.Black, (int)Side.White)
+            - KingDanger(ref evaluationContext, whiteKing, (int)Side.White, (int)Side.Black);
 
         if (gamePhase > MaxPhase)    // Early promotions
         {
@@ -602,7 +595,7 @@ public unsafe partial class Position
         var kingRingAttacksCount = (attacks & kingRing).CountBits();
         packedBonus += KnightKingRingAttacksBonus * kingRingAttacksCount;
 
-        evaluationContext.IncreaseKingRingAttacks(pieceSide, kingRingAttacksCount);
+        evaluationContext.IncreaseEnemyKingDanger(pieceSide, KingDangerKnightRingAttack * kingRingAttacksCount);
 
         // Knight outposts
         var isWhite = pieceSide == (int)Side.White;
@@ -654,7 +647,7 @@ public unsafe partial class Position
         var kingRingAttacksCount = (attacks & kingRing).CountBits();
         packedBonus += BishopKingRingAttacksBonus * kingRingAttacksCount;
 
-        evaluationContext.IncreaseKingRingAttacks(pieceSide, kingRingAttacksCount);
+        evaluationContext.IncreaseEnemyKingDanger(pieceSide, KingDangerBishopRingAttack * kingRingAttacksCount);
 
         // Bad bishop
         var sameColorPawns = sameSidePawns &
@@ -770,7 +763,7 @@ public unsafe partial class Position
         var kingRingAttacksCount = (attacks & kingRing).CountBits();
         packedBonus += RookKingRingAttacksBonus * kingRingAttacksCount;
 
-        evaluationContext.IncreaseKingRingAttacks(pieceSide, kingRingAttacksCount);
+        evaluationContext.IncreaseEnemyKingDanger(pieceSide, KingDangerRookRingAttack * kingRingAttacksCount);
 
         var fileMask = Masks.FileMask(squareIndex);
 
@@ -833,7 +826,7 @@ public unsafe partial class Position
         var kingRingAttacksCount = (attacks & kingRing).CountBits();
         packedBonus += QueenKingRingAttacksBonus * kingRingAttacksCount;
 
-        evaluationContext.IncreaseKingRingAttacks(pieceSide, kingRingAttacksCount);
+        evaluationContext.IncreaseEnemyKingDanger(pieceSide, KingDangerQueenRingAttack * kingRingAttacksCount);
 
         return packedBonus;
     }
@@ -887,8 +880,38 @@ public unsafe partial class Position
             + (KingShieldNonAttackedBonus * nonAttackedShieldCount);
     }
 
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private int KingDanger(ref EvaluationContext evaluationContext, int kingSquare, int side, int oppositeSide)
+    {
+        var danger = side == (int)Side.White
+            ? evaluationContext.WhiteKingDanger
+            : evaluationContext.BlackKingDanger;
+
+        danger += KingDangerWeakRingSquare * WeakKingRingSquares(ref evaluationContext, kingSquare, side, oppositeSide);
+
+        if (PieceBitboards[(int)Piece.Q + Utils.PieceOffset(oppositeSide)].Empty())
+        {
+            danger += KingDangerNoQueen;
+        }
+
+        return Utils.Pack((short)AdjustKingDanger(danger), 0);
+    }
+
     /// <summary>
-    /// Squares of our king ring attacked by the enemy and not protected by our pawns, knights, bishops or rooks
+    /// Quadratic when there's danger (danger / 8 + (danger * danger) / 1024), linear when it's negative (danger / 8).
+    /// Formula yoinked from Sirius
+    /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal static int AdjustKingDanger(int danger)
+    {
+        // The middlegame part of the packed score is a short
+        danger = Math.Min(danger, MaxKingDanger);
+
+        return (danger * (128 + Math.Max(danger, 0))) >> 10;
+    }
+
+    /// <summary>
+    /// Number of squares of our king ring attacked by the enemy and not protected by our pawns, knights, bishops or rooks
     /// </summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     internal static int WeakKingRingSquares(ref EvaluationContext evaluationContext, int kingSquare, int side, int oppositeSide)
@@ -907,7 +930,7 @@ public unsafe partial class Position
             & evaluationContext.AttacksBySide[oppositeSide]
             & (~protectedSquares);
 
-        return WeakKingRingSquarePenalty * weakSquares.CountBits();
+        return weakSquares.CountBits();
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -1116,6 +1139,7 @@ public unsafe partial class Position
     private int Checks(ref EvaluationContext evaluationContext, int side, int oppositeSide)
     {
         int packedBonus = 0;
+        int danger = 0;
 
         var offset = Utils.PieceOffset(side);
         var occupancy = OccupancyBitboards[(int)Side.Both];
@@ -1130,13 +1154,15 @@ public unsafe partial class Position
 
         Debug.Assert((uint)oppositeSideKingSquare < BoardLength);
 
-        packedBonus += CheckBonus((int)Piece.N, attacks[(int)Piece.N + offset] & Attacks.KnightAttacks[oppositeSideKingSquare], oppositeSideAttacks);
-        packedBonus += CheckBonus((int)Piece.B, attacks[(int)Piece.B + offset] & bishopAttacks, oppositeSideAttacks);
-        packedBonus += CheckBonus((int)Piece.R, attacks[(int)Piece.R + offset] & rookAttacks, oppositeSideAttacks);
-        packedBonus += CheckBonus((int)Piece.Q, attacks[(int)Piece.Q + offset] & Attacks.QueenAttacks(rookAttacks, bishopAttacks), oppositeSideAttacks);
+        packedBonus += CheckBonus((int)Piece.N, attacks[(int)Piece.N + offset] & Attacks.KnightAttacks[oppositeSideKingSquare], oppositeSideAttacks, ref danger);
+        packedBonus += CheckBonus((int)Piece.B, attacks[(int)Piece.B + offset] & bishopAttacks, oppositeSideAttacks, ref danger);
+        packedBonus += CheckBonus((int)Piece.R, attacks[(int)Piece.R + offset] & rookAttacks, oppositeSideAttacks, ref danger);
+        packedBonus += CheckBonus((int)Piece.Q, attacks[(int)Piece.Q + offset] & Attacks.QueenAttacks(rookAttacks, bishopAttacks), oppositeSideAttacks, ref danger);
+
+        evaluationContext.IncreaseEnemyKingDanger(side, danger);
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        static int CheckBonus(int piece, Bitboard checks, Bitboard oppositeSideAttacks)
+        static int CheckBonus(int piece, Bitboard checks, Bitboard oppositeSideAttacks, ref int danger)
         {
             var checksCount = checks.CountBits();
 
@@ -1145,6 +1171,10 @@ public unsafe partial class Position
 
             Debug.Assert((uint)piece < SafeCheckBonus.Length);
             Debug.Assert((uint)piece < UnsafeCheckBonus.Length);
+            Debug.Assert((uint)piece < KingDangerSafeCheck.Length);
+            Debug.Assert((uint)piece < KingDangerUnsafeCheck.Length);
+            danger += (EvaluationTablesPinned.KingDangerSafeCheck[piece] * safeChecksCount) + (EvaluationTablesPinned.KingDangerUnsafeCheck[piece] * unsafeChecksCount);
+
             return (EvaluationTablesPinned.SafeCheckBonus[piece] * safeChecksCount) + (EvaluationTablesPinned.UnsafeCheckBonus[piece] * unsafeChecksCount);
         }
 

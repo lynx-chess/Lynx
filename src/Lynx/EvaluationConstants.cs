@@ -24,6 +24,8 @@ public static class EvaluationConstants
 
     public const int MaxPhase = 24;
 
+    public const int MaxKingDanger = 2048;
+
     /// <summary>
     /// 2 x (<see cref="Configuration.EngineSettings.MaxDepth"/> + <see cref="Constants.ArrayDepthMargin"/>) x <see cref="Constants.MaxNumberOfPseudolegalMovesInAPosition"/>
     /// </summary>
