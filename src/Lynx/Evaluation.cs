@@ -170,8 +170,8 @@ public unsafe partial class Position
             - WeakKingRingSquares(ref evaluationContext, blackKing, (int)Side.Black, (int)Side.White);
 
         // King danger
-        var whiteKingDanger = evaluationContext.WhiteKingRingAttacks * evaluationContext.WhiteKingRingWeigthedAttacks;
-        var blackKingDanger = evaluationContext.BlackKingRingAttacks * evaluationContext.BlackKingRingWeigthedAttacks;
+        var whiteKingDanger = evaluationContext.BlackKingRingAttacks * evaluationContext.BlackKingRingWeigthedAttacks;
+        var blackKingDanger = evaluationContext.WhiteKingRingAttacks * evaluationContext.WhiteKingRingWeigthedAttacks;
         packedScore -= Utils.Pack((short)(whiteKingDanger / 128), 0);
         packedScore += Utils.Pack((short)(blackKingDanger / 128), 0);
 
