@@ -32,7 +32,9 @@ internal sealed unsafe class PerftMovePickerWalker
         Span<Bitboard> buffer = stackalloc Bitboard[EvaluationContext.RequiredBufferSize];
         var evaluationContext = new EvaluationContext(buffer);
         position.CalculateThreats(ref evaluationContext);
-        var oppositeSideAttacks = evaluationContext.AttacksBySide[Utils.OppositeSide((int)position.Side)];
+        var oppositeSide = Utils.OppositeSide((int)position.Side);
+        var oppositeSideAttacks = evaluationContext.AttacksBySide[oppositeSide];
+        var oppositeSideAttacksByPiece = evaluationContext.Attacks + Utils.PieceOffset(oppositeSide);
 
         Move* moves = stackalloc Move[Constants.MaxNumberOfPseudolegalMovesInAPosition];
         int* moveScores = stackalloc int[Constants.MaxNumberOfPseudolegalMovesInAPosition];
@@ -47,7 +49,7 @@ internal sealed unsafe class PerftMovePickerWalker
             _engine._counterMoves.Pointer[(previousMove.Piece() * 64) + previousMove.TargetSquare()] = _lastQuietMoves[ply];
         }
 
-        var movePicker = new MovePicker(position, (ShortMove)_lastMoves[ply], oppositeSideAttacks, ply, moves, moveScores, Constants.MaxNumberOfPseudolegalMovesInAPosition, isInCheck: position.IsInCheck(), capturesOnly: false);
+        var movePicker = new MovePicker(position, (ShortMove)_lastMoves[ply], oppositeSideAttacks, oppositeSideAttacksByPiece, ply, moves, moveScores, Constants.MaxNumberOfPseudolegalMovesInAPosition, isInCheck: position.IsInCheck(), capturesOnly: false);
 
         long nodes = 0;
 

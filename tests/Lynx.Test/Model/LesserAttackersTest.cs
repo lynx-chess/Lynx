@@ -221,11 +221,10 @@ public unsafe class LesserAttackersTest : BaseTest
     {
         var engine = GetEngine(fen);
         var position = engine.Game.CurrentPosition;
-        var oppositeSideAttacks = MovePickerTest.GetOppositeSideAttacks(position);
         var attacksByPiece = GetOppositeSideAttacksByPiece(position);
         var lesserAttackers = CreateLesserAttackers(attacksByPiece);
 
-        var without = GetMovesFromMovePicker(engine, position, oppositeSideAttacks);
+        var without = GetMovesFromMovePicker(engine, position, new Bitboard[attacksByPiece.Length]);
         var with = GetMovesFromMovePicker(engine, position, attacksByPiece);
 
         Assert.AreEqual(without.Count, with.Count, $"Different number of moves in {fen}");
@@ -326,6 +325,27 @@ public unsafe class LesserAttackersTest : BaseTest
         }
     }
 
+    /// <summary>
+    /// <see cref="Engine.QuiescenceSearch"/> uses <see cref="Position.OppositeSideAttacks(ref EvaluationContext)"/> when in check after a TT hit
+    /// </summary>
+    [TestCaseSource(nameof(_fens))]
+    public void OppositeSideAttacks_AreTheSameAsInCalculateThreats(string fen)
+    {
+        var position = GetEngine(fen).Game.CurrentPosition;
+        var oppositeSide = Utils.OppositeSide((int)position.Side);
+
+        Span<Bitboard> buffer = stackalloc Bitboard[EvaluationContext.RequiredBufferSize];
+        var evaluationContext = new EvaluationContext(buffer);
+        var oppositeSideAttacks = position.OppositeSideAttacks(ref evaluationContext);
+
+        Assert.AreEqual(MovePickerTest.GetOppositeSideAttacks(position), oppositeSideAttacks, $"Different attacks by side in {fen}");
+        Assert.AreEqual(oppositeSideAttacks, evaluationContext.AttacksBySide[oppositeSide], $"Attacks by side not populated in {fen}");
+        Assert.AreEqual(
+            GetOppositeSideAttacksByPiece(position),
+            new ReadOnlySpan<Bitboard>(evaluationContext.Attacks + Utils.PieceOffset(oppositeSide), (int)Piece.K + 1).ToArray(),
+            $"Different attacks by piece in {fen}");
+    }
+
     private static (Bitboard[] Attacks, Bitboard[] AttacksBySide) GetAttacks(Position position, bool useStaticEvaluation)
     {
         Span<Bitboard> buffer = stackalloc Bitboard[EvaluationContext.RequiredBufferSize];
@@ -397,20 +417,7 @@ public unsafe class LesserAttackersTest : BaseTest
     }
 
     /// <summary>
-    /// Picker built from the attacks of the side, without <see cref="LesserAttackers"/>
-    /// </summary>
-    private static List<(Move Move, int Score)> GetMovesFromMovePicker(Engine engine, Position position, Bitboard oppositeSideAttacks)
-    {
-        Move* moves = stackalloc Move[Constants.MaxNumberOfPseudolegalMovesInAPosition];
-        int* moveScores = stackalloc int[Constants.MaxNumberOfPseudolegalMovesInAPosition];
-
-        var movePicker = new MovePicker(position, ttMove: 0, oppositeSideAttacks, ply: 0, moves, moveScores, Constants.MaxNumberOfPseudolegalMovesInAPosition, isInCheck: position.IsInCheck(), capturesOnly: false);
-
-        return GetAllMoves(engine, position, ref movePicker);
-    }
-
-    /// <summary>
-    /// Picker built from the attacks of the side and the ones of each of its pieces, with <see cref="LesserAttackers"/>
+    /// <see cref="LesserAttackers"/> doesn't change any score if <paramref name="oppositeSideAttacksByPiece"/> is empty
     /// </summary>
     private static List<(Move Move, int Score)> GetMovesFromMovePicker(Engine engine, Position position, Bitboard[] oppositeSideAttacksByPiece)
     {
@@ -424,20 +431,15 @@ public unsafe class LesserAttackersTest : BaseTest
         {
             var movePicker = new MovePicker(position, ttMove: 0, oppositeSideAttacks, oppositeSideAttacksByPiecePtr, ply: 0, moves, moveScores, Constants.MaxNumberOfPseudolegalMovesInAPosition, isInCheck: position.IsInCheck(), capturesOnly: false);
 
-            return GetAllMoves(engine, position, ref movePicker);
+            var result = new List<(Move, int)>();
+
+            while (movePicker.TryGetNext(engine, position, out var move, out var score))
+            {
+                result.Add((move, score));
+            }
+
+            return result;
         }
-    }
-
-    private static List<(Move Move, int Score)> GetAllMoves(Engine engine, Position position, ref MovePicker movePicker)
-    {
-        var result = new List<(Move, int)>();
-
-        while (movePicker.TryGetNext(engine, position, out var move, out var score))
-        {
-            result.Add((move, score));
-        }
-
-        return result;
     }
 
     private static bool IsQuiet(Move move) => move.CapturedPiece() == (int)Piece.None && move.PromotedPiece() == default;
