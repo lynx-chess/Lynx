@@ -112,7 +112,7 @@ internal sealed class SPSAAttribute<T> : Attribute
     {
         T val = GetPropertyValue(property);
 
-        var typeInfo = (JsonTypeInfo<WeatherFactoryOutput<T>>)_jsonSerializerOptions.GetTypeInfo(typeof(WeatherFactoryOutput<T>));
+        var typeInfo = _jsonSerializerOptions.GetTypeInfo<WeatherFactoryOutput<T>>();
 
         return KeyValuePair.Create(
             property.Name,
@@ -298,7 +298,7 @@ public static class SPSAAttributeHelpers
         }
     }
 
-    internal static bool ParseUCIOption(ReadOnlySpan<char> command, Span<Range> commandItems, ReadOnlySpan<char> firstWord, int length)
+    internal static bool ParseUCIOption(ReadOnlySpan<char> command, ReadOnlySpan<Range> commandItems, ReadOnlySpan<char> firstWord, int length)
     {
         foreach (var property in typeof(EngineSettings).GetProperties())
         {

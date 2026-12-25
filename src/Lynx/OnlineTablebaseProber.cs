@@ -403,7 +403,7 @@ public static class OnlineTablebaseProber
             //var response = await _retryPolicy.ExecuteAsync(async (_) => await _client.GetAsync($"standard?fen={fen}", cancellationToken), cancellationToken);
             //return JsonSerializer.Deserialize(await response.Content.ReadAsStringAsync(cancellationToken), typeof(TablebaseEvaluation), _serializerOptions);
 
-            var typeInfo = (JsonTypeInfo<TablebaseEvaluation>)_serializerOptions.GetTypeInfo(typeof(TablebaseEvaluation));
+            var typeInfo = _serializerOptions.GetTypeInfo<TablebaseEvaluation>();
 
             return await _client.GetFromJsonAsync($"standard?fen={fen}", typeInfo, cancellationToken);
         }
