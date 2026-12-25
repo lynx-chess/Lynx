@@ -967,12 +967,16 @@ public unsafe partial class Position
         evaluationContext.AttacksBySide[(int)Side.Black] |= AttacksBySide(evaluationContext.Attacks, (int)Side.Black, occupancy);
     }
 
+    /// <summary>
+    /// <see cref="CalculateThreats(ref EvaluationContext)"/>, but only for the opposite side
+    /// </summary>
+    /// <returns>All the squares attacked by the opposite side</returns>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public Bitboard OppositeSideAttacks()
+    public Bitboard OppositeSideAttacks(ref EvaluationContext evaluationContext)
     {
-        var attacks = stackalloc Bitboard[12];
+        var oppositeSide = Utils.OppositeSide((int)_side);
 
-        return AttacksBySide(attacks, Utils.OppositeSide((int)_side), OccupancyBitboards[(int)Side.Both]);
+        return evaluationContext.AttacksBySide[oppositeSide] = AttacksBySide(evaluationContext.Attacks, oppositeSide, OccupancyBitboards[(int)Side.Both]);
     }
 
     /// <summary>

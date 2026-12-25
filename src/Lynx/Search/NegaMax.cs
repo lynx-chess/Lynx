@@ -959,12 +959,16 @@ public sealed partial class Engine
             }
         }
 
-        var oppositeSideAttacks = evaluationContext.AttacksBySide[Utils.OppositeSide((int)position.Side)];
+        var oppositeSide = Utils.OppositeSide((int)position.Side);
+        var oppositeSideAttacks = evaluationContext.AttacksBySide[oppositeSide];
         if (isInCheck && oppositeSideAttacks == 0)
         {
-            // Needed for quiet evasions generation
-            oppositeSideAttacks = position.OppositeSideAttacks();
+            // Needed for quiet evasions generation and ordering
+            oppositeSideAttacks = position.OppositeSideAttacks(ref evaluationContext);
         }
+
+        // They may not be populated when not in check, but they're only used to order quiet moves
+        var oppositeSideAttacksByPiece = evaluationContext.Attacks + Utils.PieceOffset(oppositeSide);
 
         var poolSize = isInCheck
             ? Constants.MaxNumberOfPseudolegalMovesInAPosition
@@ -973,7 +977,7 @@ public sealed partial class Engine
         Move* moves = stackalloc Move[poolSize];
         int* moveScores = stackalloc int[poolSize];
 
-        var movePicker = new MovePicker(position, ttBestMove, oppositeSideAttacks, ply, moves, moveScores, poolSize, isInCheck: isInCheck, capturesOnly: !isInCheck);
+        var movePicker = new MovePicker(position, ttBestMove, oppositeSideAttacks, oppositeSideAttacksByPiece, ply, moves, moveScores, poolSize, isInCheck: isInCheck, capturesOnly: !isInCheck);
 
         var nodeType = NodeType.Alpha;
         Move? bestMove = null;

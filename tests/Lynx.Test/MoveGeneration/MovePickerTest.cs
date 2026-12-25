@@ -80,7 +80,11 @@ public unsafe class MovePickerTest : BaseTest
         Move* moves = stackalloc Move[Constants.MaxNumberOfPseudolegalMovesInAPosition];
         int* moveScores = stackalloc int[Constants.MaxNumberOfPseudolegalMovesInAPosition];
 
-        var movePicker = new MovePicker(position, ttMove: 0, oppositeSideAttacks, ply: 0, moves, moveScores, Constants.MaxNumberOfPseudolegalMovesInAPosition, isInCheck: isInCheck, capturesOnly: !isInCheck);
+        // No attacks by piece: they only change the order of the moves
+        Span<Bitboard> buffer = stackalloc Bitboard[EvaluationContext.RequiredBufferSize];
+        var emptyEvaluationContext = new EvaluationContext(buffer);
+
+        var movePicker = new MovePicker(position, ttMove: 0, oppositeSideAttacks, emptyEvaluationContext.Attacks, ply: 0, moves, moveScores, Constants.MaxNumberOfPseudolegalMovesInAPosition, isInCheck: isInCheck, capturesOnly: !isInCheck);
 
         var returned = new List<Move>();
         while (movePicker.TryGetNext(engine, position, out var move, out _))
@@ -390,12 +394,18 @@ public unsafe class MovePickerTest : BaseTest
         return result;
     }
 
+    /// <summary>
+    /// No attacks by piece are provided, so quiet moves have the same score as in <see cref="Engine.ScoreMove"/>, without <see cref="LesserAttackers"/>
+    /// </summary>
     internal static List<(Move Move, int Score)> GetAllMovesFromMovePicker(Engine engine, Position position, Bitboard oppositeSideAttacks, ShortMove ttMove, int ply, bool isInCheck, bool capturesOnly)
     {
         Move* moves = stackalloc Move[Constants.MaxNumberOfPseudolegalMovesInAPosition];
         int* moveScores = stackalloc int[Constants.MaxNumberOfPseudolegalMovesInAPosition];
 
-        var movePicker = new MovePicker(position, ttMove, oppositeSideAttacks, ply, moves, moveScores, Constants.MaxNumberOfPseudolegalMovesInAPosition, isInCheck: isInCheck, capturesOnly: capturesOnly);
+        Span<Bitboard> buffer = stackalloc Bitboard[EvaluationContext.RequiredBufferSize];
+        var emptyEvaluationContext = new EvaluationContext(buffer);
+
+        var movePicker = new MovePicker(position, ttMove, oppositeSideAttacks, emptyEvaluationContext.Attacks, ply, moves, moveScores, Constants.MaxNumberOfPseudolegalMovesInAPosition, isInCheck: isInCheck, capturesOnly: capturesOnly);
 
         var result = new List<(Move, int)>();
 
