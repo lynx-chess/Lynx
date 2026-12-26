@@ -1,4 +1,6 @@
-﻿using System.Numerics;
+﻿#if !LYNX_MONO
+using System.Numerics;
+#endif
 using System.Runtime.CompilerServices;
 
 #pragma warning disable S4136
@@ -207,7 +209,13 @@ public static class BitboardExtensions
     {
         Utils.Assert(board.NotEmpty());
 
+#if !LYNX_MONO
         return BitOperations.TrailingZeroCount(board);
+#else
+        // Mono has no TrailingZeroCount intrinsic on ppc64/s390x, and its software fallback calls a De Bruijn lookup table getter that Mono doesn't inline
+        // Invoking CountBits is significantly faster than that (#2943)
+        return CountBits(~board & (board - 1));
+#endif
     }
 
     /// <summary>
@@ -220,7 +228,13 @@ public static class BitboardExtensions
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static Bitboard WithoutLS1B(this Bitboard board, out int index)
     {
+#if !LYNX_MONO
         index = BitOperations.TrailingZeroCount(board);
+#else
+        // Mono has no TrailingZeroCount intrinsic on ppc64/s390x, and its software fallback calls a De Bruijn lookup table getter that Mono doesn't inline
+        // Invoking CountBits is significantly faster than that (#2943)
+        index = CountBits(~board & (board - 1));
+#endif
 
         return board & (board - 1);
     }
