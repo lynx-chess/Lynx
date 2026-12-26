@@ -1135,15 +1135,11 @@ public unsafe partial class Position
     {
         var oppositeSideOffset = Utils.PieceOffset(oppositeSide);
 
-        var attacks = evaluationContext.Attacks;
         var doubleAttacksBySide = evaluationContext.DoubleAttacksBySide;
-
-        var onlyAttackedByKingOrQueen = (attacks[(int)Piece.K + oppositeSideOffset] | attacks[(int)Piece.Q + oppositeSideOffset])
-            & ~doubleAttacksBySide[oppositeSide];
 
         return (~OccupancyBitboards[side])
             & ((~evaluationContext.AttacksBySide[oppositeSide])
-                | (onlyAttackedByKingOrQueen & doubleAttacksBySide[side]));
+                | (doubleAttacksBySide[side] & (~doubleAttacksBySide[oppositeSide])));
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
