@@ -4,6 +4,11 @@ using Microsoft.Extensions.Configuration;
 using NLog;
 using NLog.Extensions.Logging;
 
+#if LYNX_MONO
+// Before anything else, since this only affects methods compiled afterwards
+MonoJitOptions.TryApply("unsafe");
+#endif
+
 #if DEBUG
 Environment.SetEnvironmentVariable("ASPNETCORE_ENVIRONMENT", "Development");
 #endif

@@ -25,7 +25,7 @@ public static class EvaluationConstants
     public const int MaxPhase = 24;
 
     /// <summary>
-    /// 2 x <see cref="Constants.AbsoluteMaxDepth"/> x <see cref="Constants.MaxNumberOfPseudolegalMovesInAPosition"/>
+    /// 2 x (<see cref="Configuration.EngineSettings.MaxDepth"/> + <see cref="Constants.ArrayDepthMargin"/>) x <see cref="Constants.MaxNumberOfPseudolegalMovesInAPosition"/>
     /// </summary>
     public static readonly int[][][] LMRReductions = new int[2][][];
 
@@ -40,17 +40,52 @@ public static class EvaluationConstants
 
     public const int CorrHistScaleFactor = 100;
 
-    static EvaluationConstants()
+    static unsafe EvaluationConstants()
     {
-        var quietReductions = LMRReductions[0] = new int[Configuration.EngineSettings.MaxDepth + Constants.ArrayDepthMargin][];
-        var noisyReductions = LMRReductions[1] = new int[Configuration.EngineSettings.MaxDepth + Constants.ArrayDepthMargin][];
+        var depthCount = HistoryBonus.Length;
 
-        for (int searchDepth = 1; searchDepth < Configuration.EngineSettings.MaxDepth + Constants.ArrayDepthMargin; ++searchDepth)    // Depth > 0 or we'd be in QSearch
+        var quietReductions = LMRReductions[0] = new int[depthCount][];
+        var noisyReductions = LMRReductions[1] = new int[depthCount][];
+
+        for (int searchDepth = 1; searchDepth < depthCount; ++searchDepth)    // Depth > 0 or we'd be in QSearch
         {
-            var clampedDepth = Math.Min(searchDepth, Configuration.EngineSettings.MaxDepth);
-
             quietReductions[searchDepth] = new int[Constants.MaxNumberOfPseudolegalMovesInAPosition];
             noisyReductions[searchDepth] = new int[Constants.MaxNumberOfPseudolegalMovesInAPosition];
+        }
+
+        CalculateSearchTables();
+
+        for (int square = 0; square < 64; ++square)
+        {
+            KingRing[square] = Attacks.KingAttacks[square];
+
+            var rank = Constants.Rank(square);
+
+            if (rank == 0)
+            {
+                KingRing[square] |= KingRing[square].ShiftUp();
+            }
+            else if (rank == 7)
+            {
+                KingRing[square] |= KingRing[square].ShiftDown();
+            }
+        }
+    }
+
+    /// <summary>
+    /// Fills <see cref="LMRReductions"/>, <see cref="HistoryBonus"/> and <see cref="HistoryMalus"/> from <see cref="Configuration.EngineSettings"/>,
+    /// overwriting the existing arrays.
+    /// Called again when those settings change at runtime, see <see cref="SearchTablesPinned.Refresh"/>
+    /// </summary>
+    internal static void CalculateSearchTables()
+    {
+        var quietReductions = LMRReductions[0];
+        var noisyReductions = LMRReductions[1];
+
+        // Arrays' length instead of the current MaxDepth: tables are allocated once
+        for (int searchDepth = 1; searchDepth < HistoryBonus.Length; ++searchDepth)    // Depth > 0 or we'd be in QSearch
+        {
+            var clampedDepth = Math.Min(searchDepth, Configuration.EngineSettings.MaxDepth);
 
             for (int movesSearchedCount = 1; movesSearchedCount < Constants.MaxNumberOfPseudolegalMovesInAPosition; ++movesSearchedCount) // movesSearchedCount > 0 or we wouldn't be applying LMR
             {
@@ -74,22 +109,6 @@ public static class EvaluationConstants
                 Configuration.EngineSettings.History_Malus_Constant
                 + (Configuration.EngineSettings.History_Malus_Linear * clampedDepth)
                 + (Configuration.EngineSettings.History_Malus_Quadratic * clampedDepth * clampedDepth));
-        }
-
-        for (int square = 0; square < 64; ++square)
-        {
-            KingRing[square] = Attacks.KingAttacks[square];
-
-            var rank = Constants.Rank(square);
-
-            if (rank == 0)
-            {
-                KingRing[square] |= KingRing[square].ShiftUp();
-            }
-            else if (rank == 7)
-            {
-                KingRing[square] |= KingRing[square].ShiftDown();
-            }
         }
     }
 
@@ -143,6 +162,11 @@ public static class EvaluationConstants
     /// Min eval, including checkmate values
     /// </summary>
     public const int MinEval = -32_000;    // -CheckMateBaseEvaluation - (Constants.AbsoluteMaxDepth + 45) * 10;
+
+    /// <summary>
+    /// Eval when the game is unavoidably drawn (threefold repetition, 50-move rule, insufficient material, etc.)
+    /// </summary>
+    public const int DrawScore = 0;
 
     /// <summary>
     /// Minimum evaluation for a position to be White checkmate
@@ -215,6 +239,21 @@ public static class EvaluationConstants
     /// Negative offset to ensure history move scores don't reach other move ordering values
     /// </summary>
     public const int BaseMoveScore = int.MinValue / 2;
+
+    /// <summary>
+    /// Ordering malus for knights and bishops attacked by pawns
+    /// </summary>
+    public const int LesserAttackerMinorScore = 4_096;
+
+    /// <summary>
+    /// Ordering malus for rooks attacked by pawns, knights or bishops
+    /// </summary>
+    public const int LesserAttackerRookScore = 7_168;
+
+    /// <summary>
+    /// Ordering malus for queens attacked by pawns, knights, bishops or rooks
+    /// </summary>
+    public const int LesserAttackerQueenScore = 14_336;
 
     #endregion
 

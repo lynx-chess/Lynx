@@ -1,7 +1,8 @@
 ﻿using Lynx.Model;
 using System.Diagnostics;
 using System.Runtime.CompilerServices;
-using System.Runtime.InteropServices;
+
+using static Lynx.PinnedArrays;
 
 namespace Lynx;
 
@@ -9,62 +10,82 @@ namespace Lynx;
 /// White pawns in file 1 are used to encode en-passant pawns
 /// Black pawns in file 8 are used to encode castling rights and side
 /// </summary>
-public static class ZobristTable
+public static unsafe class ZobristTable
 {
-    private static readonly LynxRandom _random = new(int.MaxValue);
+    private const int RandomSeed = int.MaxValue;
+
+    private const int CastleHashesLength = 16;
 
     /// <summary>
-    /// 64x12
+    /// [64 x 12], index: (square x 12) + piece
     /// </summary>
-    private static readonly ulong[] _pieceTable;
+    private static readonly ulong* _pieceTable;
 
-    private static readonly ulong[] _50mrTable = GC.AllocateArray<ulong>(Constants.MaxNumberMovesInAGame, pinned: true);
+    private static readonly ulong* _50mrTable;
 
-    private static readonly ulong[] _castleHashes = GC.AllocateArray<ulong>(16, pinned: true);
+    private static readonly int _50mrTableLength;
+
+    private static readonly ulong* _castleHashes;
 
 #pragma warning disable CA1810 // Initialize reference type static fields inline
 
     static ZobristTable()
     {
-        _pieceTable = InitializeZobristTable();
-        Initialize50mrTable();
+        var random = new LynxRandom(RandomSeed);
+
+        _pieceTable = CopyToPinnedArray(InitializeZobristTable(random));
+
+        _50mrTableLength = Constants.HalfMovesCounterLength;
+        _50mrTable = AllocatePinnedArray(_50mrTableLength, out Span<ulong> fiftyMovesRuleTable);
+        Initialize50mrTable(fiftyMovesRuleTable, random);
+
+        _castleHashes = AllocatePinnedArray(CastleHashesLength, out Span<ulong> castleHashes);
 
         ulong WK_Hash = PieceHash((int)BoardSquare.a8, (int)Piece.p);
         ulong WQ_Hash = PieceHash((int)BoardSquare.b8, (int)Piece.p);
         ulong BK_Hash = PieceHash((int)BoardSquare.c8, (int)Piece.p);
         ulong BQ_Hash = PieceHash((int)BoardSquare.d8, (int)Piece.p);
 
-        _castleHashes[(int)CastlingRights.None] = 0;
+        castleHashes[(int)CastlingRights.None] = 0;
 
-        _castleHashes[(int)CastlingRights.WK] = WK_Hash;
-        _castleHashes[(int)CastlingRights.WQ] = WQ_Hash;
-        _castleHashes[(int)CastlingRights.BK] = BK_Hash;
-        _castleHashes[(int)CastlingRights.BQ] = BQ_Hash;
+        castleHashes[(int)CastlingRights.WK] = WK_Hash;
+        castleHashes[(int)CastlingRights.WQ] = WQ_Hash;
+        castleHashes[(int)CastlingRights.BK] = BK_Hash;
+        castleHashes[(int)CastlingRights.BQ] = BQ_Hash;
 
-        _castleHashes[(int)(CastlingRights.WK | CastlingRights.WQ)] = WK_Hash ^ WQ_Hash;
-        _castleHashes[(int)(CastlingRights.WK | CastlingRights.BK)] = WK_Hash ^ BK_Hash;
-        _castleHashes[(int)(CastlingRights.WK | CastlingRights.BQ)] = WK_Hash ^ BQ_Hash;
-        _castleHashes[(int)(CastlingRights.WQ | CastlingRights.BK)] = WQ_Hash ^ BK_Hash;
-        _castleHashes[(int)(CastlingRights.WQ | CastlingRights.BQ)] = WQ_Hash ^ BQ_Hash;
-        _castleHashes[(int)(CastlingRights.BK | CastlingRights.BQ)] = BK_Hash ^ BQ_Hash;
+        castleHashes[(int)(CastlingRights.WK | CastlingRights.WQ)] = WK_Hash ^ WQ_Hash;
+        castleHashes[(int)(CastlingRights.WK | CastlingRights.BK)] = WK_Hash ^ BK_Hash;
+        castleHashes[(int)(CastlingRights.WK | CastlingRights.BQ)] = WK_Hash ^ BQ_Hash;
+        castleHashes[(int)(CastlingRights.WQ | CastlingRights.BK)] = WQ_Hash ^ BK_Hash;
+        castleHashes[(int)(CastlingRights.WQ | CastlingRights.BQ)] = WQ_Hash ^ BQ_Hash;
+        castleHashes[(int)(CastlingRights.BK | CastlingRights.BQ)] = BK_Hash ^ BQ_Hash;
 
-        _castleHashes[(int)(CastlingRights.WK | CastlingRights.WQ | CastlingRights.BK)] = WK_Hash ^ WQ_Hash ^ BK_Hash;
-        _castleHashes[(int)(CastlingRights.WK | CastlingRights.WQ | CastlingRights.BQ)] = WK_Hash ^ WQ_Hash ^ BQ_Hash;
-        _castleHashes[(int)(CastlingRights.WK | CastlingRights.BK | CastlingRights.BQ)] = WK_Hash ^ BK_Hash ^ BQ_Hash;
-        _castleHashes[(int)(CastlingRights.WQ | CastlingRights.BK | CastlingRights.BQ)] = WQ_Hash ^ BK_Hash ^ BQ_Hash;
+        castleHashes[(int)(CastlingRights.WK | CastlingRights.WQ | CastlingRights.BK)] = WK_Hash ^ WQ_Hash ^ BK_Hash;
+        castleHashes[(int)(CastlingRights.WK | CastlingRights.WQ | CastlingRights.BQ)] = WK_Hash ^ WQ_Hash ^ BQ_Hash;
+        castleHashes[(int)(CastlingRights.WK | CastlingRights.BK | CastlingRights.BQ)] = WK_Hash ^ BK_Hash ^ BQ_Hash;
+        castleHashes[(int)(CastlingRights.WQ | CastlingRights.BK | CastlingRights.BQ)] = WQ_Hash ^ BK_Hash ^ BQ_Hash;
 
-        _castleHashes[(int)(CastlingRights.WK | CastlingRights.WQ | CastlingRights.BK | CastlingRights.BQ)] = WK_Hash ^ WQ_Hash ^ BK_Hash ^ BQ_Hash;
+        castleHashes[(int)(CastlingRights.WK | CastlingRights.WQ | CastlingRights.BK | CastlingRights.BQ)] = WK_Hash ^ WQ_Hash ^ BK_Hash ^ BQ_Hash;
     }
 
 #pragma warning restore CA1810 // Initialize reference type static fields inline
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static ulong HalfMovesWithoutCaptureOrPawnMoveHash(int counter)
-        => _50mrTable[counter];
+    {
+        Debug.Assert((uint)counter < Constants.HalfMovesCounterLength);
+
+        return _50mrTable[counter];
+    }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static ulong PieceHash(int boardSquare, int piece)
-        => Unsafe.Add(ref MemoryMarshal.GetArrayDataReference(_pieceTable), (boardSquare * 12) + piece);
+    {
+        Debug.Assert((uint)boardSquare < 64);
+        Debug.Assert((uint)piece < 12);
+
+        return _pieceTable[(boardSquare * 12) + piece];
+    }
 
     /// <summary>
     /// Uses <see cref="Piece.P"/> and squares <see cref="BoardSquare.a1"/>-<see cref="BoardSquare.h1"/>
@@ -112,7 +133,7 @@ public static class ZobristTable
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static ulong CastleHash(byte castle)
     {
-        Debug.Assert(castle <= _castleHashes.Length, $"Castle value {castle} is out of bounds for the castle hash table");
+        Debug.Assert(castle < CastleHashesLength, $"Castle value {castle} is out of bounds for the castle hash table");
 
         return _castleHashes[castle];
     }
@@ -265,14 +286,26 @@ public static class ZobristTable
         return majorHash;
     }
 
-    private static ulong[] InitializeZobristTable() => InitializeZobristTable(_random);
+    /// <summary>
+    /// Recalculates the 50 moves rule hashes.
+    /// Needed after a setoption command that affects any of the related SPSA parameters
+    /// </summary>
+    internal static void Refresh50mrTable()
+    {
+        var random = new LynxRandom(RandomSeed);
+
+        // Same values as in the static constructor
+        _ = InitializeZobristTable(random);
+
+        Initialize50mrTable(new Span<ulong>(_50mrTable, _50mrTableLength), random);
+    }
 
     /// <summary>
     /// Initializes Zobrist table (long[64 x 12])
     /// </summary>
     internal static ulong[] InitializeZobristTable(LynxRandom random)
     {
-        var zobristTable = GC.AllocateArray<ulong>(64 * 12, pinned: true);
+        var zobristTable = new ulong[64 * 12];
 
         for (int squareIndex = 0; squareIndex < 64; ++squareIndex)
         {
@@ -285,24 +318,24 @@ public static class ZobristTable
         return zobristTable;
     }
 
-    private static void Initialize50mrTable()
+    private static void Initialize50mrTable(Span<ulong> fiftyMovesRuleTable, LynxRandom random)
     {
-        var initialMoves = Configuration.EngineSettings.TT_50MR_Start;
-        var step = Configuration.EngineSettings.TT_50MR_Step;
+        var initialMoves = Math.Clamp(Configuration.EngineSettings.TT_50MR_Start, 0, fiftyMovesRuleTable.Length);
+        var step = Math.Clamp(Configuration.EngineSettings.TT_50MR_Step, 1, fiftyMovesRuleTable.Length);
 
-        var initialVal = _random.NextUInt64();
+        var initialVal = random.NextUInt64();
         for (int i = 0; i < initialMoves; ++i)
         {
-            _50mrTable[i] = initialVal;
+            fiftyMovesRuleTable[i] = initialVal;
         }
 
-        for (int i = initialMoves; i < _50mrTable.Length; i += step)
+        for (int i = initialMoves; i < fiftyMovesRuleTable.Length; i += step)
         {
-            var val = _random.NextUInt64();
+            var val = random.NextUInt64();
 
-            for (int j = i; j < i + step && j < _50mrTable.Length; ++j)
+            for (int j = i; j < i + step && j < fiftyMovesRuleTable.Length; ++j)
             {
-                _50mrTable[j] = val;
+                fiftyMovesRuleTable[j] = val;
             }
         }
     }

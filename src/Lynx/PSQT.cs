@@ -12,23 +12,27 @@ public static class EvaluationPSQTs
     public const int PSQTBucketCount = 23;
 
 #pragma warning disable S4663 // Comments should not be empty - comes from C++
-    public static ReadOnlySpan<int> PSQTBucketLayout =>
-    [
-        15, 16, 17, 18, 19, 20, 21, 22,
-        15, 16, 17, 18, 19, 20, 21, 22,
-        15, 16, 17, 18, 19, 20, 21, 22,
-        15, 16, 17, 18, 19, 20, 21, 22,
-        15, 8, 9, 10, 11, 12, 13, 14,
-        15, 8, 9, 10, 11, 12, 13, 14,
-        0, 8, 9, 10, 11, 12, 13, 14,
-        0, 1, 2, 3, 4, 5, 6, 7, //
-    ];
+    public static ReadOnlySpan<int> PSQTBucketLayout
+    {
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        get =>
+        [
+            15, 16, 17, 18, 19, 20, 21, 22,
+            15, 16, 17, 18, 19, 20, 21, 22,
+            15, 16, 17, 18, 19, 20, 21, 22,
+            15, 16, 17, 18, 19, 20, 21, 22,
+            15, 8, 9, 10, 11, 12, 13, 14,
+            15, 8, 9, 10, 11, 12, 13, 14,
+            0, 8, 9, 10, 11, 12, 13, 14,
+            0, 1, 2, 3, 4, 5, 6, 7, //
+        ];
+    }
 #pragma warning restore S4663 // Comments should not be empty
 
     /// <summary>
-    /// 2 x PSQTBucketCount x PSQTBucketCount x 12 x 64
+    /// PSQTBucketCount x PSQTBucketCount x 12 x 64
     /// </summary>
-    internal static readonly int[] _packedPSQT = GC.AllocateArray<int>(2 * PSQTBucketCount * PSQTBucketCount * 12 * 64, pinned: true);
+    internal static readonly int[] _packedPSQT = GC.AllocateArray<int>(PSQTBucketCount * PSQTBucketCount * 12 * 64, pinned: true);
 
     static EvaluationPSQTs()
     {
@@ -108,7 +112,7 @@ public static class EvaluationPSQTs
     }
 
     /// <summary>
-    /// [2][PSQTBucketCount][PSQTBucketCount][12][64]
+    /// [PSQTBucketCount][PSQTBucketCount][12][64]
     /// </summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static ref int PSQT(int friendBucket, int enemyBucket, int piece, int square)

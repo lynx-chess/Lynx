@@ -54,7 +54,6 @@
 using BenchmarkDotNet.Attributes;
 using Lynx.Model;
 using System.Runtime.CompilerServices;
-using System.Runtime.InteropServices;
 
 namespace Lynx.Benchmark;
 
@@ -110,7 +109,7 @@ public class CalculateThreats_Benchmark : BaseBenchmark
     }
 }
 
-class Position_CalculateThreats_Benchmark
+unsafe class Position_CalculateThreats_Benchmark
 {
     private readonly ulong[] _pieceBitboards;
     private readonly ulong[] _occupancyBitboards;
@@ -129,18 +128,12 @@ class Position_CalculateThreats_Benchmark
 
 #pragma warning restore RCS1085 // Use auto-implemented property
 
-    /// <summary>
-    /// Beware, half move counter isn't take into account
-    /// Use alternative constructor instead and set it externally if relevant
-    /// </summary>
-    public Position_CalculateThreats_Benchmark(string fen) : this(FENParser.ParseFEN(fen))
+    public Position_CalculateThreats_Benchmark(string fen)
     {
-    }
+        _pieceBitboards = new Bitboard[Position.PieceBitboardsLength];
+        _occupancyBitboards = new Bitboard[Position.OccupancyBitboardsLength];
 
-    public Position_CalculateThreats_Benchmark(ParseFENResult parsedFEN)
-    {
-        _pieceBitboards = parsedFEN.PieceBitboards;
-        _occupancyBitboards = parsedFEN.OccupancyBitboards;
+        _ = FENParser.ParseFEN(fen, _pieceBitboards, _occupancyBitboards, stackalloc int[Position.BoardLength]);
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -220,8 +213,8 @@ class Position_CalculateThreats_Benchmark
     {
         var occupancy = _occupancyBitboards[(int)Side.Both];
 
-        ref var attacksRef = ref MemoryMarshal.GetReference(evaluationContext.Attacks);
-        ref var attacksBySideRef = ref MemoryMarshal.GetReference(evaluationContext.AttacksBySide);
+        ref var attacksRef = ref *evaluationContext.Attacks;
+        ref var attacksBySideRef = ref *evaluationContext.AttacksBySide;
 
         for (int pieceIndex = (int)Piece.P; pieceIndex <= (int)Piece.K; ++pieceIndex)
         {

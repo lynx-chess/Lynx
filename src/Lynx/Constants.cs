@@ -364,7 +364,10 @@ public static class Constants
     /// </summary>
     public const int MaxNumberOfPseudolegalNoisyMovesInAPosition = 256;
 
-    public const int MaxNumberMovesInAGame = 2048;
+    public const int MaxNumberOfMovesInAGame = 1024;
+    public const int MaxNumberOfHalfMovesInAGame = MaxNumberOfMovesInAGame * 2;
+
+    public static int HalfMovesCounterLength => MaxNumberOfHalfMovesInAGame + Configuration.EngineSettings.MaxDepth + ArrayDepthMargin + 1;
 
     public static readonly int SideLimit = Enum.GetValues<Piece>().Length / 2;
 
@@ -461,6 +464,32 @@ public static class Constants
     ///     a b c d e f g h
     /// </summary>
     public const Bitboard PawnSquares = 0xffffffffffff00;
+
+    /// <summary>
+    /// 8   0 0 0 0 0 0 0 0
+    /// 7   0 0 0 0 0 0 0 0
+    /// 6   1 1 1 1 1 1 1 1
+    /// 5   1 1 1 1 1 1 1 1
+    /// 4   1 1 1 1 1 1 1 1
+    /// 3   0 0 0 0 0 0 0 0
+    /// 2   0 0 0 0 0 0 0 0
+    /// 1   0 0 0 0 0 0 0 0
+    ///     a b c d e f g h
+    /// </summary>
+    public const Bitboard WhiteOutpostRanks = 0xffffff0000;
+
+    /// <summary>
+    /// 8   0 0 0 0 0 0 0 0
+    /// 7   0 0 0 0 0 0 0 0
+    /// 6   0 0 0 0 0 0 0 0
+    /// 5   1 1 1 1 1 1 1 1
+    /// 4   1 1 1 1 1 1 1 1
+    /// 3   1 1 1 1 1 1 1 1
+    /// 2   0 0 0 0 0 0 0 0
+    /// 1   0 0 0 0 0 0 0 0
+    ///     a b c d e f g h
+    /// </summary>
+    public const Bitboard BlackOutpostRanks = 0xffffff000000;
 
     public static ReadOnlySpan<char> FileString => [ 'a', 'b', 'c', 'd', 'e', 'f', 'g', 'h' ];
 

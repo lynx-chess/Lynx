@@ -40,8 +40,14 @@ public class ViriformatCliIntegrationTest
             var runTask = Task.Run(() => Runner.Run(args));
 
             // Wait for runner to complete or timeout
-            var completed = await Task.WhenAny(runTask, Task.Delay(10_000));
-            Assert.IsTrue(completed == runTask, "Runner did not exit within timeout");
+            try
+            {
+                await runTask.WaitAsync(TimeSpan.FromSeconds(10));
+            }
+            catch (TimeoutException)
+            {
+                Assert.Fail("Runner did not exit within timeout");
+            }
 
             // Ensure the task completed successfully
             await runTask; // will throw if the runner faulted

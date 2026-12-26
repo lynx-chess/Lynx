@@ -7,7 +7,7 @@ using static Lynx.Utils;
 
 namespace Lynx.Test.Model;
 
-public class PositionTest
+public unsafe class PositionTest
 {
     [TestCase(Constants.InitialPositionFEN)]
     [TestCase(Constants.TrickyTestPositionFEN)]
@@ -92,36 +92,36 @@ public class PositionTest
         Assert.AreEqual(position.Castle, clonedPosition.Castle);
         Assert.AreEqual(position.EnPassant, clonedPosition.EnPassant);
 
-        for (int piece = 0; piece < position.PieceBitboards.Length; ++piece)
+        for (int piece = 0; piece < Position.PieceBitboardsLength; ++piece)
         {
             Assert.AreEqual(position.PieceBitboards[piece], clonedPosition.PieceBitboards[piece]);
         }
 
-        for (int occupancy = 0; occupancy < position.OccupancyBitboards.Length; ++occupancy)
+        for (int occupancy = 0; occupancy < Position.OccupancyBitboardsLength; ++occupancy)
         {
             Assert.AreEqual(position.OccupancyBitboards[occupancy], clonedPosition.OccupancyBitboards[occupancy]);
         }
 
         // Act: modify original, to ensure they're not sharing references to the same memory object
-        for (int piece = 0; piece < position.PieceBitboards.Length; ++piece)
+        for (int piece = 0; piece < Position.PieceBitboardsLength; ++piece)
         {
             position.PieceBitboards[piece].ResetLS1B();
             position.PieceBitboards[piece].SetBit((int)BoardSquare.e5 + piece);
         }
 
-        for (int occupancy = 0; occupancy < position.OccupancyBitboards.Length; ++occupancy)
+        for (int occupancy = 0; occupancy < Position.OccupancyBitboardsLength; ++occupancy)
         {
             position.OccupancyBitboards[occupancy].ResetLS1B();
             position.OccupancyBitboards[occupancy].SetBit((int)BoardSquare.g7 + occupancy);
         }
 
         // Assert
-        for (int piece = 0; piece < position.PieceBitboards.Length; ++piece)
+        for (int piece = 0; piece < Position.PieceBitboardsLength; ++piece)
         {
             Assert.AreNotEqual(position.PieceBitboards[piece], clonedPosition.PieceBitboards[piece]);
         }
 
-        for (int occupancy = 0; occupancy < position.OccupancyBitboards.Length; ++occupancy)
+        for (int occupancy = 0; occupancy < Position.OccupancyBitboardsLength; ++occupancy)
         {
             Assert.AreNotEqual(position.OccupancyBitboards[occupancy], clonedPosition.OccupancyBitboards[occupancy]);
         }
@@ -234,7 +234,7 @@ public class PositionTest
     {
         var position = new Position(fen);
 
-        Assert.AreEqual(0, position.StaticEvaluation().Score);
+        Assert.AreEqual(DrawScore, position.StaticEvaluation().Score);
     }
 
     [TestCase("4k3/8/8/7Q/7q/8/4K3/8 w - - 0 1", "4k3/8/8/7Q/7q/8/8/4K3 w - - 0 1", Description = "King in 7th rank with queens > King in 8th rank with queens", IgnoreReason = "Can't understand PSQT any more")]
@@ -734,6 +734,73 @@ public class PositionTest
         }
 
         Assert.AreEqual(surroundingPieces * UnpackEG(KingShieldBonus), evaluation);
+    }
+
+    [TestCase("7k/8/8/8/8/8/5PP1/3q2K1 w - - 0 1", 1, 0, Description = "f1, only protected by the king. f3 is protected by a pawn")]
+    [TestCase("3Q2k1/5pp1/8/8/8/8/8/7K b - - 0 1", 0, 1, Description = "Previous one mirrored")]
+    [TestCase("7k/8/8/8/8/3B4/5PP1/3q2K1 w - - 0 1", 0, 2, Description = "f1 is protected by a bishop, which attacks g6 and h7")]
+    [TestCase("3Q2k1/5pp1/3b4/8/8/8/8/7K b - - 0 1", 2, 0, Description = "Previous one mirrored")]
+    [TestCase("7k/8/8/8/8/3Q4/5PP1/3q2K1 w - - 0 1", 1, 2, Description = "f1 is protected by the queen, which does not count, and which attacks g6 and h7")]
+    [TestCase("3Q2k1/5pp1/3q4/8/8/8/8/7K b - - 0 1", 2, 1, Description = "Previous one mirrored")]
+    [TestCase("7k/8/8/8/8/6P1/5PK1/3q4 w - - 0 1", 4, 0, Description = "f1, g1, h1 and f3")]
+    [TestCase("3Q4/5pk1/6p1/8/8/8/8/7K b - - 0 1", 0, 4, Description = "Previous one mirrored")]
+    public void StaticEvaluation_WeakKingRingSquares(string fen, int whiteCount, int blackCount)
+    {
+        var position = new Position(fen);
+
+        Span<Bitboard> buffer = stackalloc Bitboard[EvaluationContext.RequiredBufferSize];
+        var evaluationContext = new EvaluationContext(buffer);
+        position.StaticEvaluation(0, new PawnTableElement[Constants.KingPawnHashSize], ref evaluationContext);
+
+        Assert.AreEqual(whiteCount * WeakKingRingSquarePenalty, Position.WeakKingRingSquares(ref evaluationContext, position.WhiteKingSquare, (int)Side.White, (int)Side.Black));
+        Assert.AreEqual(blackCount * WeakKingRingSquarePenalty, Position.WeakKingRingSquares(ref evaluationContext, position.BlackKingSquare, (int)Side.Black, (int)Side.White));
+    }
+
+    /// <summary>
+    /// 8   . . . . . . . k
+    /// 7   . . . . . . . .
+    /// 6   . . p . . . . .
+    /// 5   . . N . . . . .
+    /// 4   . P . . . . . .
+    /// 3   . . . . . . . .
+    /// 2   . . . . . . . .
+    /// 1   . . . . . . . K
+    ///     a b c d e f g h
+    /// </summary>
+    [TestCase("7k/8/2p5/2N5/1P6/8/8/7K w - - 0 1", 8, 1, 0, Description = "Outpost, blocked enemy pawn can't attack it")]
+    [TestCase("7k/8/8/1p6/2n5/2P5/8/7K b - - 0 1", 8, 1, 0, Description = "Previous one mirrored")]
+    [TestCase("7k/8/8/N7/1P6/8/8/7K w - - 0 1", 4, 1, 0, Description = "Outpost, A file")]
+    [TestCase("7k/8/8/1p6/n7/8/8/7K b - - 0 1", 4, 1, 0, Description = "Previous one mirrored")]
+    [TestCase("7k/8/8/2NP4/1P6/8/8/7K w - - 0 1", 8, 1, 0, Description = "Outpost that reaches another outpost (e6), only the first one counts")]
+    [TestCase("7k/8/8/1p6/2np4/8/8/7K b - - 0 1", 8, 1, 0, Description = "Previous one mirrored")]
+    [TestCase("7k/3p4/8/2N5/1P6/8/8/7K w - - 0 1", 7, 0, 0, Description = "Attackable by an enemy pawn after d7d6")]
+    [TestCase("7k/8/8/1p6/2n5/8/3P4/7K b - - 0 1", 7, 0, 0, Description = "Previous one mirrored")]
+    [TestCase("7k/8/8/2N5/8/8/8/7K w - - 0 1", 8, 0, 0, Description = "Not protected by a pawn")]
+    [TestCase("7k/8/8/8/2n5/8/8/7K b - - 0 1", 8, 0, 0, Description = "Previous one mirrored")]
+    [TestCase("7k/8/8/8/8/2N5/1P6/7K w - - 0 1", 8, 0, 0, Description = "Protected by a pawn, but in the 3rd rank")]
+    [TestCase("7k/1p6/2n5/8/8/8/8/7K b - - 0 1", 8, 0, 0, Description = "Previous one mirrored")]
+    [TestCase("7k/2N5/1P6/8/8/8/8/7K w - - 0 1", 6, 0, 0, Description = "Protected by a pawn, but in the 7th rank")]
+    [TestCase("7k/8/8/8/8/1p6/2n5/7K b - - 0 1", 6, 0, 0, Description = "Previous one mirrored")]
+    [TestCase("7k/8/8/8/1P6/3N4/8/7K w - - 0 1", 7, 0, 1, Description = "Reachable outpost, c5")]
+    [TestCase("7k/8/3n4/1p6/8/8/8/7K b - - 0 1", 7, 0, 1, Description = "Previous one mirrored")]
+    [TestCase("7k/8/8/2B5/1P6/3N4/8/7K w - - 0 1", 7, 0, 0, Description = "Reachable outpost, but occupied by our own bishop")]
+    [TestCase("7k/8/3n4/1p6/2b5/8/8/7K b - - 0 1", 7, 0, 0, Description = "Previous one mirrored")]
+    public void StaticEvaluation_KnightOutposts(string fen, int mobilityCount, int outpostCount, int reachableOutpostCount)
+    {
+        Position position = new Position(fen);
+        int evaluation = AdditionalPieceEvaluation(position, Piece.N)
+            - AdditionalPieceEvaluation(position, Piece.n);
+
+        if (position.Side == Side.Black)
+        {
+            evaluation = -evaluation;
+        }
+
+        var expectedEvaluation = UnpackMG(KnightMobilityBonus[mobilityCount])
+            + (outpostCount * UnpackMG(KnightOutpostBonus))
+            + (reachableOutpostCount * UnpackMG(KnightReachableOutpostBonus));
+
+        Assert.AreEqual(expectedEvaluation, evaluation);
     }
 
     /// <summary>
@@ -1262,7 +1329,6 @@ public class PositionTest
 
         return eval;
 
-        // Position.AdditionalPieceEvaluation but including pawns
         static int AdditionalPieceEvaluation(Position position, ref EvaluationContext evaluationContext, int bucket, int oppositeSideBucket, int pieceSquareIndex, int pieceIndex, int pieceSide, int sameSideKingSquare, int oppositeSideKingSquare, Bitboard enemyPawnAttacks)
         {
             Assert.AreNotEqual(pieceIndex, (int)Piece.K);
@@ -1271,7 +1337,11 @@ public class PositionTest
             return pieceIndex switch
             {
                 (int)Piece.P or (int)Piece.p => position.PawnAdditionalEvaluation(ref evaluationContext, bucket, oppositeSideBucket, pieceSquareIndex, pieceIndex, sameSideKingSquare, oppositeSideKingSquare),
-                _ => position.AdditionalPieceEvaluation(ref evaluationContext, pieceSquareIndex, bucket, oppositeSideBucket, pieceIndex, pieceSide, enemyPawnAttacks, oppositeSideKingSquare)
+                (int)Piece.R or (int)Piece.r => position.RookAdditionalEvaluation(ref evaluationContext, pieceSquareIndex, bucket, oppositeSideBucket, pieceIndex, pieceSide, enemyPawnAttacks, oppositeSideKingSquare),
+                (int)Piece.B or (int)Piece.b => position.BishopAdditionalEvaluation(ref evaluationContext, pieceSquareIndex, pieceIndex, pieceSide, enemyPawnAttacks, oppositeSideKingSquare),
+                (int)Piece.N or (int)Piece.n => position.KnightAdditionalEvaluation(ref evaluationContext, pieceSquareIndex, pieceIndex, pieceSide, enemyPawnAttacks, oppositeSideKingSquare),
+                (int)Piece.Q or (int)Piece.q => position.QueenAdditionalEvaluation(ref evaluationContext, pieceSquareIndex, pieceIndex, pieceSide, enemyPawnAttacks, oppositeSideKingSquare),
+                _ => throw new(("Unexpected piece index: " + pieceIndex).ToString())
             };
         }
     }
@@ -1307,11 +1377,11 @@ public class PositionTest
 
         if (isDrawExpected)
         {
-            Assert.AreEqual(0, score);
+            Assert.AreEqual(DrawScore, score);
         }
         else
         {
-            Assert.AreNotEqual(0, score);
+            Assert.AreNotEqual(DrawScore, score);
         }
     }
 
@@ -1322,7 +1392,7 @@ public class PositionTest
         {
             var position = new Position(fen);
 
-            var pieceCount = position.PieceBitboards.Sum(b => b.CountBits());
+            var pieceCount = new ReadOnlySpan<Bitboard>(position.PieceBitboards, Position.PieceBitboardsLength).ToArray().Sum(b => b.CountBits());
             Assert.AreEqual(pieceCount, position.CountPieces());
         }
     }

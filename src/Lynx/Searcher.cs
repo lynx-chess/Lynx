@@ -18,7 +18,7 @@ public sealed class Searcher : IDisposable
     #region UCI go command state
 
     /// <summary>
-    /// This guards go command state (<see cref="_pendingGoCommands"/>, <see cref="_isProcessingGoCommand"/>, <see cref="_stopRequestedForPendingGo"/>, <see cref="_isPondering"/> and <see cref="_isPonderHit"/>)
+    /// This guards go command state (<see cref="_pendingGoCommands"/>, <see cref="_isProcessingGoCommand"/>, <see cref="_stopRequestedForPendingGo"/>, <see cref="_isPondering"/>, <see cref="_isPonderHit"/>, <see cref="_isInfinite"/> and <see cref="_isEndOfInput"/>)
     private readonly Lock _goCommandStateLock = new();
 
     /// <summary>
@@ -32,6 +32,8 @@ public sealed class Searcher : IDisposable
 
     private bool _isPondering;
     private bool _isPonderHit;
+    private bool _isInfinite;
+    private bool _isEndOfInput;
 
     #endregion
 
@@ -49,6 +51,8 @@ public sealed class Searcher : IDisposable
 
     private bool _firstRun;
     private bool _disposedValue;
+
+    private static bool _pendingTablesRebuild;
 
     public Searcher(ChannelReader<string> uciReader, ChannelWriter<object> engineWriter)
     {
@@ -87,16 +91,24 @@ public sealed class Searcher : IDisposable
         {
             while (await _uciReader.WaitToReadAsync(cancellationToken) && !cancellationToken.IsCancellationRequested)
             {
-                try
+                if (_uciReader.TryRead(out var rawCommand))
                 {
-                    if (_uciReader.TryRead(out var rawCommand))
+                    try
                     {
-                        await OnGoCommand(new GoCommand(rawCommand));
+                        var goCommand = new GoCommand(rawCommand);
+
+                        BeginGoCommand(Configuration.EngineSettings.IsPonder && goCommand.Ponder, goCommand.Infinite);
+
+                        await OnGoCommand(goCommand);
                     }
-                }
-                catch (Exception e)
-                {
-                    _logger.Error(e, "Error trying to read/parse UCI command");
+                    catch (Exception e)
+                    {
+                        _logger.Error(e, "Error processing UCI go command");
+                    }
+                    finally
+                    {
+                        EndGoCommand();
+                    }
                 }
             }
         }
@@ -112,7 +124,7 @@ public sealed class Searcher : IDisposable
 
     public void PrintCurrentPosition() => _mainEngine.Game.CurrentPosition.Print(_mainEngine.Game.HalfMovesWithoutCaptureOrPawnMove, _mainEngine.Game.FullMoves);
 
-    private void BeginGoCommand(bool isPondering)
+    private void BeginGoCommand(bool isPondering, bool isInfinite)
     {
         // We lock the state to make sure not we don't process stop commands between go command being registed and its full processing here
         lock (_goCommandStateLock)
@@ -139,6 +151,7 @@ public sealed class Searcher : IDisposable
 #pragma warning restore S2952 // Classes should "Dispose" of members from the classes' own "Dispose" methods
 
             _isPondering = isPondering;
+            _isInfinite = isInfinite;
 
             if (!isPondering)
             {
@@ -161,14 +174,62 @@ public sealed class Searcher : IDisposable
                 // The search returns right away, with a 'bestmove' as every 'go' requires
                 _absoluteSearchCancellationTokenSource.Cancel();
             }
+
+            // Input is over, we either stop a go infinite/go ponder search or it'll run indefinitely
+            if (_isEndOfInput && (isPondering || isInfinite))
+            {
+                _absoluteSearchCancellationTokenSource.Cancel();
+            }
+        }
+    }
+
+    private void EndGoCommand()
+    {
+        lock (_goCommandStateLock)
+        {
+            _isProcessingGoCommand = false;
+
+            // Not necessarily consumed already if the search threw
+            _isPondering = false;
+            _isPonderHit = false;
+            _isInfinite = false;
+        }
+    }
+
+    /// <summary>
+    /// Meant to be invoked only by the listener thread
+    /// </summary>
+    public void WaitForSearchesAtEndOfInput()
+    {
+        lock (_goCommandStateLock)
+        {
+            _isEndOfInput = true;
+
+            // Input is over, we either stop a go infinite/go ponder search or it'll run indefinitely
+            if (_isProcessingGoCommand && (_isPondering || _isInfinite))
+            {
+                _absoluteSearchCancellationTokenSource.Cancel();
+            }
+        }
+
+        while (true)
+        {
+            lock (_goCommandStateLock)
+            {
+                if (_pendingGoCommands == 0 && !_isProcessingGoCommand)
+                {
+                    return;
+                }
+            }
+
+            // Blocking the listener thread is acceptable, since no more input will come
+            Thread.Sleep(10);
         }
     }
 
     private async Task OnGoCommand(GoCommand goCommand)
     {
         _firstRun = false;
-
-        BeginGoCommand(Configuration.EngineSettings.IsPonder && goCommand.Ponder);
 
         // Originally before the search (instead of after) to prevent empty entries from competing in age vs depth 0 ones, altough that reason no longer applies
         _tt.BumpAge();
@@ -180,15 +241,6 @@ public sealed class Searcher : IDisposable
         else
         {
             await MultiThreadedSearch(goCommand);
-        }
-
-        lock (_goCommandStateLock)
-        {
-            _isProcessingGoCommand = false;
-
-            // Not necessarily consumed already if the search threw
-            _isPondering = false;
-            _isPonderHit = false;
         }
     }
 
@@ -324,7 +376,7 @@ public sealed class Searcher : IDisposable
 
         if (!isPondering)
         {
-            var finalSearchResult = MultithreadedSearch(searchConstraints, extraEnginesSearchConstraints);
+            await MultithreadedSearch(searchConstraints, extraEnginesSearchConstraints);
         }
         else
         {
@@ -438,7 +490,7 @@ public sealed class Searcher : IDisposable
         var totalNodes = finalSearchResult?.Nodes ?? 0;
         var finalTime = finalSearchResult?.Time ?? 0;
 
-#pragma warning disable MA0079 // Forward the CancellationToken using .WithCancellation()
+#pragma warning disable MA0079, S9426 // Forward the CancellationToken using .WithCancellation()
         await foreach (var task in Task.WhenEach(tasks))
         {
             var extraResult = await task;
@@ -525,7 +577,7 @@ public sealed class Searcher : IDisposable
                 }
             }
         }
-#pragma warning restore MA0079 // Forward the CancellationToken using .WithCancellation()
+#pragma warning restore MA0079, S9426 // Forward the CancellationToken using .WithCancellation()
 
         if (finalSearchResult is not null)
         {
@@ -554,17 +606,9 @@ public sealed class Searcher : IDisposable
     public void AdjustPosition(ReadOnlySpan<char> command)
     {
         // Can't update _mainEngine.Game until previous search is completed
-        // Some GUIs wait until a bestmove is sent before sending a new position + go command (cutechess)
-        // but some others don't (WinBoard)
-        // Also waiting for go commands that haven't been picked up by the search thread yet, otherwise the position
-        // could change before their search starts.
-        SpinWait.SpinUntil(() =>
-        {
-            lock (_goCommandStateLock)
-            {
-                return _pendingGoCommands == 0 && !_isProcessingGoCommand;
-            }
-        });
+        // Most GUIs wait until a bestmove is sent before sending a new position + go command (cutechess, fastchess), but some others might not
+        // Also waiting for go commands that haven't been picked up by the search thread yet, otherwise the position could change before their search starts.
+        WaitForGoCommandsToFinish();
 
         _mainEngine.AdjustPosition(command);
 
@@ -572,6 +616,21 @@ public sealed class Searcher : IDisposable
         {
             worker.Engine.AdjustPosition(command);
         }
+    }
+
+    /// <summary>
+    /// Blocks until there's no go command being processed by the search thread, nor waiting to be picked up by it.
+    /// Meant to be invoked only by the listener thread
+    /// </summary>
+    private void WaitForGoCommandsToFinish()
+    {
+        SpinWait.SpinUntil(() =>
+        {
+            lock (_goCommandStateLock)
+            {
+                return _pendingGoCommands == 0 && !_isProcessingGoCommand;
+            }
+        });
     }
 
     /// <summary>
@@ -617,6 +676,11 @@ public sealed class Searcher : IDisposable
 
     public void NewGame()
     {
+        // ucinewgame isn't supposed to arrive in the middle of a search, but hey ¯\_(ツ)_/¯
+        // Stopping the search prevents the engine from crashing in that situation
+        StopSearching();
+        WaitForGoCommandsToFinish();
+
         var sw = Stopwatch.StartNew();
 
         var averageDepth = _mainEngine.AverageDepth;
@@ -624,6 +688,9 @@ public sealed class Searcher : IDisposable
         {
             _logger.Info("Average depth: {0}", averageDepth);
         }
+
+        // Static tables rebuild: if any search parameter changed, static tables put together on startup need to be rebuilt
+        RebuildStaticTables();
 
         // Threads update - before hash update to take advantage of multithreaded TT initialization (clearing)
         // if .Clear() is ever moved to TranspositionTable constructor.
@@ -1018,16 +1085,34 @@ public sealed class Searcher : IDisposable
         }
     }
 
-    private static void InitializeStaticClasses()
+    private static unsafe void InitializeStaticClasses()
     {
         _ = PVTable.Indexes[0];
         _ = Attacks.KingAttacks;
         _ = ZobristTable.SideHash();
         _ = Masks.IsolatedPawnMasks;
         _ = EvaluationConstants.HistoryBonus[1];
+        _ = SearchTablesPinned.HistoryBonus;
         _ = MoveGenerator.Init();
         _ = GoCommand.Init();
         _ = MoveExtensions.UCIString(0);
+        _ = Cuckoo.Count;
+    }
+
+    internal static void OnSearchParametersChanged() => _pendingTablesRebuild = true;
+
+    /// <summary>
+    /// Some search params are used to build static tables, so those tables need to be rebuilt if the params change (i.e. via UCI setoption command)
+    /// </summary>
+    internal static void RebuildStaticTables()
+    {
+        if (_pendingTablesRebuild)
+        {
+            SearchTablesPinned.Refresh();
+            ZobristTable.Refresh50mrTable();
+
+            _pendingTablesRebuild = false;
+        }
     }
 
     private static void ForceGCCollection()

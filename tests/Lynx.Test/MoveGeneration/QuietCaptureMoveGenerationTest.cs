@@ -3,7 +3,7 @@ using NUnit.Framework;
 
 namespace Lynx.Test.MoveGeneration;
 
-public class QuietCaptureMoveGenerationTest
+public unsafe class QuietCaptureMoveGenerationTest
 {
     [TestCase(Constants.InitialPositionFEN)]
     [TestCase("r3k2r/pppq1ppp/2npbn2/3Np3/2P1P3/2N1B3/PP3PPP/R2QKB1R w KQkq - 0 1")]
@@ -82,12 +82,14 @@ public class QuietCaptureMoveGenerationTest
         var oppositeSideAttacks = evaluationContext.AttacksBySide[Utils.OppositeSide((int)position.Side)];
 
         Span<Move> allMovesPool = stackalloc Move[Constants.MaxNumberOfPseudolegalMovesInAPosition];
-        Span<Move> capturesPool = stackalloc Move[Constants.MaxNumberOfPseudolegalMovesInAPosition];
-        Span<Move> quietsPool = stackalloc Move[Constants.MaxNumberOfPseudolegalMovesInAPosition];
+        Move* capturesPool = stackalloc Move[Constants.MaxNumberOfPseudolegalMovesInAPosition];
+        Move* quietsPool = stackalloc Move[Constants.MaxNumberOfPseudolegalMovesInAPosition];
 
         var allMoves = MoveGenerator.GenerateAllMoves(position, allMovesPool, oppositeSideAttacks).ToArray();
-        var splitMoves = MoveGenerator.GenerateAllCaptures(position, capturesPool, oppositeSideAttacks).ToArray()
-            .Concat(MoveGenerator.GenerateAllQuiets(position, quietsPool, oppositeSideAttacks).ToArray())
+        var capturesCount = MoveGenerator.GenerateAllCaptures(position, capturesPool, Constants.MaxNumberOfPseudolegalMovesInAPosition, oppositeSideAttacks);
+        var quietsCount = MoveGenerator.GenerateAllQuiets(position, quietsPool, Constants.MaxNumberOfPseudolegalMovesInAPosition, oppositeSideAttacks);
+        var splitMoves = new Span<Move>(capturesPool, capturesCount).ToArray()
+            .Concat(new Span<Move>(quietsPool, quietsCount).ToArray())
             .ToArray();
 
         Assert.That(splitMoves, Is.EquivalentTo(allMoves), $"All moves mismatch in position {fen}");

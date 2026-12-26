@@ -3,6 +3,7 @@ using NUnit.Framework;
 using System.Reflection;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
+using System.Runtime.Intrinsics.X86;
 using static Lynx.EvaluationConstants;
 
 namespace Lynx.Test.Model;
@@ -35,13 +36,22 @@ public class TranspositionTableTests
         var position = new Position(Constants.InitialPositionFEN);
         var transpositionTable = new TranspositionTable();
 
-        var staticEval = position.StaticEvaluation().Score;
+        try
+        {
+            transpositionTable.Clear();
 
-        transpositionTable.RecordHash(position, halfMovesWithoutCaptureOrPawnMove: 0, staticEval, depth: 5, ply: 3, score: recordedEval, nodeType: recordNodeType, false, move: recordNodeType != NodeType.Alpha ? 1234 : null);
+            var staticEval = position.StaticEvaluation().Score;
 
-        Assert.True(transpositionTable.ProbeHash(position, halfMovesWithoutCaptureOrPawnMove: 0, ply: 3, out var ttEntry));
-        Assert.AreEqual(expectedProbeEval, ttEntry.Score);
-        Assert.AreEqual(staticEval, ttEntry.StaticEval);
+            transpositionTable.RecordHash(position, halfMovesWithoutCaptureOrPawnMove: 0, staticEval, depth: 5, ply: 3, score: recordedEval, nodeType: recordNodeType, false, move: recordNodeType != NodeType.Alpha ? 1234 : null);
+
+            Assert.True(transpositionTable.ProbeHash(position, halfMovesWithoutCaptureOrPawnMove: 0, ply: 3, out var ttEntry));
+            Assert.AreEqual(expectedProbeEval, ttEntry.Score);
+            Assert.AreEqual(staticEval, ttEntry.StaticEval);
+        }
+        finally
+        {
+            transpositionTable.Release();
+        }
     }
 
     [TestCase(CheckMateBaseEvaluation - 8)]
@@ -589,6 +599,99 @@ public class TranspositionTableTests
         }
     }
 
+    [TestCase(0, 3, 0)]
+    [TestCase(1, 2, 333)]
+    [TestCase(2, 1, 666)]
+    [TestCase(3, 0, 1000)]
+    public unsafe void HashfullPermillApprox_IgnoresEntriesFromPreviousSearches(int currentAgeEntriesPerBucket, int previousAgeEntriesPerBucket, int expectedPermill)
+    {
+        Assert.AreEqual(3, Constants.TranspositionTableEntriesPerBucket, "Test written for 3 entries per bucket");
+        Assert.AreEqual(Constants.TranspositionTableEntriesPerBucket, currentAgeEntriesPerBucket + previousAgeEntriesPerBucket);
+
+        var tt = new TranspositionTable();
+        try
+        {
+            tt.Clear();
+            tt.BumpAge();
+            tt.BumpAge();
+
+            var currentAge = tt.Age;
+            var previousAge = (currentAge - 1) & TranspositionTableElement.AgeMask;
+            Assert.AreNotEqual(0, currentAge, "Age 0 would be indistinguishable from zeroed entries");
+
+            for (int bucketIndex = 0; bucketIndex < 1_000; ++bucketIndex)
+            {
+                for (int entryIndex = 0; entryIndex < Constants.TranspositionTableEntriesPerBucket; ++entryIndex)
+                {
+                    var age = entryIndex < currentAgeEntriesPerBucket ? currentAge : previousAge;
+                    tt.Get(bucketIndex, entryIndex)->Update(key: 1, score: 0, staticEval: 0, depth: 1, NodeType.Beta, wasPv: 0, move: null, age);
+                }
+            }
+
+            Assert.AreEqual(expectedPermill, tt.HashfullPermillApprox());
+        }
+        finally
+        {
+            tt.Release();
+        }
+    }
+
+    [Test]
+    public unsafe void HashfullPermillApprox_BumpingAgeStartsFromScratch()
+    {
+        var tt = new TranspositionTable();
+        try
+        {
+            tt.Clear();
+
+            for (int bucketIndex = 0; bucketIndex < 1_000; ++bucketIndex)
+            {
+                for (int entryIndex = 0; entryIndex < Constants.TranspositionTableEntriesPerBucket; ++entryIndex)
+                {
+                    tt.Get(bucketIndex, entryIndex)->Update(key: 1, score: 0, staticEval: 0, depth: 1, NodeType.Beta, wasPv: 0, move: null, age: tt.Age);
+                }
+            }
+
+            Assert.AreEqual(1000, tt.HashfullPermillApprox());
+
+            tt.BumpAge();
+
+            Assert.AreEqual(0, tt.HashfullPermillApprox());
+        }
+        finally
+        {
+            tt.Release();
+        }
+    }
+
+    [Test]
+    public unsafe void HashfullPermill_Exact_IgnoresEntriesFromPreviousSearches()
+    {
+        var tt = new TranspositionTable();
+        try
+        {
+            tt.Clear();
+            tt.BumpAge();
+
+            var currentAge = tt.Age;
+            var previousAge = (currentAge - 1) & TranspositionTableElement.AgeMask;
+
+            // Populate every bucket: 1 current-age entry, 1 previous-age entry and 1 empty entry
+            for (int bucketIndex = 0; bucketIndex < (int)tt.Length; ++bucketIndex)
+            {
+                tt.Get(bucketIndex, 0)->Update(key: 1, score: 0, staticEval: 0, depth: 1, NodeType.Beta, wasPv: 0, move: null, currentAge);
+                tt.Get(bucketIndex, 1)->Update(key: 1, score: 0, staticEval: 0, depth: 1, NodeType.Beta, wasPv: 0, move: null, previousAge);
+            }
+
+            Assert.AreEqual(333, tt.HashfullPermill());
+            Assert.AreEqual(333, tt.HashfullPermillApprox());
+        }
+        finally
+        {
+            tt.Release();
+        }
+    }
+
     private static unsafe TranspositionTableElement* FindOnlyRecordedEntry(TranspositionTable tt)
     {
         TranspositionTableElement* found = null;
@@ -621,34 +724,41 @@ public class TranspositionTableTests
 
         var tt = new TranspositionTable();
 
-        Assert.AreNotEqual(0, (int)tt.Length % Configuration.EngineSettings.Threads, "We want to test the edge case where the last thread clears more items than the rest");
-
-        for (int index = 0; index < (int)tt.Length; ++index)
+        try
         {
-            for (int entryIndex = 0; entryIndex < Constants.TranspositionTableEntriesPerBucket; ++entryIndex)
+            Assert.AreNotEqual(0, (int)tt.Length % Configuration.EngineSettings.Threads, "We want to test the edge case where the last thread clears more items than the rest");
+
+            for (int index = 0; index < (int)tt.Length; ++index)
             {
-                var ttEntry = tt.Get(index, entryIndex);
-                ttEntry->Update(1, 2, 3, 4, NodeType.Exact, 5, 6, 7);
+                for (int entryIndex = 0; entryIndex < Constants.TranspositionTableEntriesPerBucket; ++entryIndex)
+                {
+                    var ttEntry = tt.Get(index, entryIndex);
+                    ttEntry->Update(1, 2, 3, 4, NodeType.Exact, 5, 6, 7);
+                }
+            }
+
+            tt.Clear();
+
+            for (int index = 0; index < (int)tt.Length; ++index)
+            {
+                for (int entryIndex = 0; entryIndex < Constants.TranspositionTableEntriesPerBucket; ++entryIndex)
+                {
+                    var ttEntry = tt.Get(index, entryIndex);
+
+                    Assert.AreEqual(0, ttEntry->Age);
+                    Assert.AreEqual(0, ttEntry->Score);
+                    Assert.AreEqual(0, ttEntry->StaticEval);
+                    Assert.AreEqual(0, ttEntry->Depth);
+                    Assert.AreEqual(NodeType.Unknown, ttEntry->Type);
+                    Assert.AreEqual(false, ttEntry->WasPv);
+                    Assert.AreEqual(0, ttEntry->Move);
+                    Assert.AreEqual(0, ttEntry->Key);
+                }
             }
         }
-
-        tt.Clear();
-
-        for (int index = 0; index < (int)tt.Length; ++index)
+        finally
         {
-            for (int entryIndex = 0; entryIndex < Constants.TranspositionTableEntriesPerBucket; ++entryIndex)
-            {
-                var ttEntry = tt.Get(index, entryIndex);
-
-                Assert.AreEqual(0, ttEntry->Age);
-                Assert.AreEqual(0, ttEntry->Score);
-                Assert.AreEqual(0, ttEntry->StaticEval);
-                Assert.AreEqual(0, ttEntry->Depth);
-                Assert.AreEqual(NodeType.Unknown, ttEntry->Type);
-                Assert.AreEqual(false, ttEntry->WasPv);
-                Assert.AreEqual(0, ttEntry->Move);
-                Assert.AreEqual(0, ttEntry->Key);
-            }
+            tt.Release();
         }
     }
 
@@ -663,6 +773,55 @@ public class TranspositionTableTests
         Configuration.EngineSettings.TranspositionTableSize = 1;
         var tt = new TranspositionTable();
 
-        Assert.GreaterOrEqual(tt.Length, 1000);
+        try
+        {
+            Assert.GreaterOrEqual(tt.Length, 1000);
+        }
+        finally
+        {
+            tt.Release();
+        }
+    }
+
+    [Test]
+    public void CalculateTTIndex()
+    {
+        if (!Bmi2.X64.IsSupported)
+        {
+            return;
+        }
+
+        var positions = new List<string>
+        {
+            Constants.InitialPositionFEN,
+            Constants.TrickyTestPositionFEN,
+            Constants.TrickyTestPositionReversedFEN,
+            Constants.ComplexPositionFEN,
+            Constants.KillerTestPositionFEN,
+            Constants.CmkTestPositionFEN,
+        };
+
+        var tt = new TranspositionTable();
+        try
+        {
+            foreach (var fen in positions)
+            {
+                var position = new Position(fen);
+
+                Assert.AreEqual(
+                    (ulong)(((UInt128)position.UniqueIdentifier * (UInt128)tt.Length) >> 64),
+                    Bmi2.X64.MultiplyNoFlags(position.UniqueIdentifier, tt.Length));
+
+                var high = Math.BigMul(position.UniqueIdentifier, tt.Length, out var _);
+
+                Assert.AreEqual(
+                    (ulong)(((UInt128)position.UniqueIdentifier * (UInt128)tt.Length) >> 64),
+                    high);
+            }
+        }
+        finally
+        {
+            tt.Release();
+        }
     }
 }
