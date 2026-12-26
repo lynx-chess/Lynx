@@ -13,9 +13,7 @@ public static class MonoJitOptions
     /// Equivalent to MONO_ENV_OPTIONS=-O=<paramref name="optimizations"/> for the methods JIT-compiled after this call,
     /// so it needs to run before any engine code.
     /// Does nothing if MONO_ENV_OPTIONS is set, so that users can override it.
-    /// <paramref name="optimizations"/> needs to be valid: Mono exits the process when parsing an unknown optimization name.
     /// </summary>
-    /// <returns>Whether the optimizations were applied</returns>
     public static bool TryApply(string optimizations)
     {
         if (!string.IsNullOrEmpty(Environment.GetEnvironmentVariable("MONO_ENV_OPTIONS")))
