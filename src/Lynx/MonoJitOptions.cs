@@ -4,7 +4,7 @@ using System.Runtime.InteropServices;
 
 namespace Lynx;
 
-public static class MonoJitOptions
+public unsafe static class MonoJitOptions
 {
     /// <summary>
     /// Equivalent to MONO_ENV_OPTIONS=-O=<paramref name="optimizations"/> for the methods JIT-compiled after this call,
