@@ -4,7 +4,9 @@ using System.Runtime.InteropServices;
 
 namespace Lynx;
 
+#pragma warning disable S2333 // No need for unsafe - FP
 public unsafe static class MonoJitOptions
+#pragma warning restore S2333 // No need for unsafe
 {
     /// <summary>
     /// Equivalent to MONO_ENV_OPTIONS=-O=<paramref name="optimizations"/> for the methods JIT-compiled after this call,
@@ -45,12 +47,12 @@ public unsafe static class MonoJitOptions
                 Marshal.FreeHGlobal(optimizationsPtr);
             }
 
-            Console.WriteLine($"Mono JIT optimizations applied: {optimizations}");
-
             return true;
         }
-        catch (Exception)
+        catch (Exception ex)
         {
+            Console.WriteLine($"Failed to apply Mono JIT optimizations ({optimizations}): {ex.Message}");
+
             return false;
         }
     }
