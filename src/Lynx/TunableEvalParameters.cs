@@ -6024,11 +6024,6 @@ public static class EvaluationParams
 	public const int KingShieldNonAttackedBonus = 65548;
 
 	/// <summary>
-	/// <see cref="Utils.Pack(-15, 0)"/>
-	/// </summary>
-	public const int WeakKingRingSquarePenalty = -15;
-
-	/// <summary>
 	/// <see cref="Utils.Pack(29, 70)"/>
 	/// </summary>
 	public const int BishopPairBonus = 4587549;
@@ -6054,14 +6049,14 @@ public static class EvaluationParams
 	public const int PieceAttackedByPawnPenalty = -2752574;
 
 	/// <summary>
-	/// <see cref="Utils.Pack(24, -4)"/>
+	/// <see cref="Utils.Pack(-11, -3)"/>
 	/// </summary>
-	public const int PawnKingRingAttacksBonus = -262120;
+	public const int PawnKingRingAttacksBonus = -196619;
 
 	/// <summary>
-	/// <see cref="Utils.Pack(29, -12)"/>
+	/// <see cref="Utils.Pack(-13, -9)"/>
 	/// </summary>
-	public const int KnightKingRingAttacksBonus = -786403;
+	public const int KnightKingRingAttacksBonus = -589837;
 
 	/// <summary>
 	/// <see cref="Utils.Pack(27, 12)"/>
@@ -6074,19 +6069,19 @@ public static class EvaluationParams
 	public const int KnightReachableOutpostBonus = 917525;
 
 	/// <summary>
-	/// <see cref="Utils.Pack(16, -3)"/>
+	/// <see cref="Utils.Pack(-17, -1)"/>
 	/// </summary>
-	public const int BishopKingRingAttacksBonus = -196592;
+	public const int BishopKingRingAttacksBonus = -65553;
 
 	/// <summary>
-	/// <see cref="Utils.Pack(3, -1)"/>
+	/// <see cref="Utils.Pack(-27, 0)"/>
 	/// </summary>
-	public const int RookKingRingAttacksBonus = -65533;
+	public const int RookKingRingAttacksBonus = -27;
 
 	/// <summary>
-	/// <see cref="Utils.Pack(7, -0)"/>
+	/// <see cref="Utils.Pack(-25, -7)"/>
 	/// </summary>
-	public const int QueenKingRingAttacksBonus = 7;
+	public const int QueenKingRingAttacksBonus = -458777;
 
 	/// <summary>
 	/// <see cref="Utils.Pack(21, 17)"/>
@@ -6103,24 +6098,6 @@ public static class EvaluationParams
 		Pack(9, 38),
 		Pack(3, 80),
 		Pack(17, 135)
-	];
-
-	public static readonly int[] TotalKingRingAttacksBonus =
-	[
-		Pack(21, 2),
-		Pack(-5, -6),
-		Pack(-24, -2),
-		Pack(-36, 1),
-		Pack(-39, 0),
-		Pack(-32, 0),
-		Pack(-14, 5),
-		Pack(15, 7),
-		Pack(62, 7),
-		Pack(123, -8),
-		Pack(187, -22),
-		Pack(305, -110),
-		Pack(193, 57),
-		Pack(171, 33)
 	];
 
 	public static readonly int[] PieceProtectedByPawnBonus =
@@ -6217,19 +6194,19 @@ public static class EvaluationParams
 	public static readonly int[] SafeCheckBonus =
 	[
 		Pack(0, 0),
-		Pack(74, -2),
-		Pack(21, 20),
-		Pack(56, 3),
-		Pack(32, 22)
+		Pack(59, -3),
+		Pack(3, 21),
+		Pack(13, 8),
+		Pack(10, 12)
 	];
 
 	public static readonly int[] UnsafeCheckBonus =
 	[
 		Pack(0, 0),
-		Pack(13, -3),
-		Pack(12, 15),
-		Pack(15, 4),
-		Pack(5, 10)
+		Pack(8, -2),
+		Pack(-1, 14),
+		Pack(-14, 7),
+		Pack(1, 9)
 	];
 
 	public static readonly int[] FriendlyKingDistanceToPassedPawnBonus =
@@ -8744,6 +8721,37 @@ public static class EvaluationParams
 		],
 	];
 
+	public const int KingDangerPawnRingAttack = 55;
+
+	public const int KingDangerKnightRingAttack = 68;
+
+	public const int KingDangerBishopRingAttack = 52;
+
+	public const int KingDangerRookRingAttack = 44;
+
+	public const int KingDangerQueenRingAttack = 53;
+
+	public const int KingDangerWeakRingSquare = 25;
+
+	public const int KingDangerNoQueen = -71;
+
+	public static readonly int[] KingDangerSafeCheck =
+	[
+		0,
+		30,
+		52,
+		70,
+		51
+	];
+
+	public static readonly int[] KingDangerUnsafeCheck =
+	[
+		0,
+		9,
+		27,
+		55,
+		6
+	];
 }
 
 #pragma warning restore IDE0055, IDE1006, RCS1036, MA0007 // Discard formatting and naming styles
