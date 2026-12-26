@@ -966,14 +966,35 @@ public sealed partial class Engine
             oppositeSideAttacks = position.OppositeSideAttacks();
         }
 
-        var poolSize = isInCheck
+        // 🔍 Forced evasions in QSearch (when not in check): when the TT move is quiet and not from a fail-low entry
+        var searchQuiets = false;
+
+        if (!isInCheck
+            && !pvNode
+            && ttNodeType != NodeType.Alpha
+            && ttBestMove != 0)
+        {
+            if (oppositeSideAttacks == 0)
+            {
+                oppositeSideAttacks = position.OppositeSideAttacks();
+            }
+
+            var ttMove = MoveGenerator.GenerateFullTTMove(ttBestMove, position, oppositeSideAttacks);
+
+            searchQuiets = ttMove != 0
+                && (ShortMove)ttMove == ttBestMove
+                && IsQuiet(ttMove)
+                && MoveGenerator.IsPseudoLegal(position, ttMove, oppositeSideAttacks);
+        }
+
+        var poolSize = isInCheck || searchQuiets
             ? Constants.MaxNumberOfPseudolegalMovesInAPosition
             : Constants.MaxNumberOfPseudolegalNoisyMovesInAPosition;
 
         Move* moves = stackalloc Move[poolSize];
         int* moveScores = stackalloc int[poolSize];
 
-        var movePicker = new MovePicker(position, ttBestMove, oppositeSideAttacks, ply, moves, moveScores, poolSize, isInCheck: isInCheck, capturesOnly: !isInCheck);
+        var movePicker = new MovePicker(position, ttBestMove, oppositeSideAttacks, ply, moves, moveScores, poolSize, isInCheck: isInCheck, capturesOnly: !isInCheck && !searchQuiets);
 
         var nodeType = NodeType.Alpha;
         Move? bestMove = null;
@@ -992,6 +1013,15 @@ public sealed partial class Engine
             if (!isInCheck && visitedMovesCounter >= Configuration.EngineSettings.QS_MaxMovesNotInCheck)
             {
                 break;
+            }
+
+            // 🔍 QSearch SEE pruning of quiets: only the TT move is always searched
+            if (searchQuiets
+                && (ShortMove)move != ttBestMove
+                && IsQuiet(move)
+                && !SEE.HasPositiveScore(position, move))
+            {
+                continue;
             }
 
             // 🔍 QSearch SEE pruning: pruning bad captures (not when in check, where they could be the only way out)
@@ -1103,6 +1133,12 @@ public sealed partial class Engine
         _tt.RecordHash(position, Game.HalfMovesWithoutCaptureOrPawnMove, rawStaticEval, 0, ply, bestScore, nodeType, ttPv, bestMove);
 
         return bestScore;
+
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        static bool IsQuiet(Move move) =>
+            move.CapturedPiece() == (int)Piece.None
+            && move.PromotedPiece() == default
+            && !move.IsEnPassant();
     }
 }
 
