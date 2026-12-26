@@ -967,6 +967,7 @@ public sealed partial class Engine
         }
 
         // 🔍 Forced evasions in QSearch (when not in check): when the TT move is quiet and not from a fail-low entry
+        // Seen in Potential and Reckless
         var searchQuiets = false;
 
         if (!isInCheck
