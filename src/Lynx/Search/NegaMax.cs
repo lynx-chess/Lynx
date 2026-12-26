@@ -239,7 +239,11 @@ public sealed partial class Engine
             else
             {
                 (rawStaticEval, phase) = position.StaticEvaluation(Game.HalfMovesWithoutCaptureOrPawnMove, _pawnEvalTable, ref evaluationContext);
-                _tt.SaveStaticEval(position, Game.HalfMovesWithoutCaptureOrPawnMove, rawStaticEval, ttPv);
+                if (!isRoot)
+                {
+                    _tt.SaveStaticEval(position, Game.HalfMovesWithoutCaptureOrPawnMove, rawStaticEval, ttPv);
+                }
+
                 staticEval = CorrectStaticEvaluation(position, rawStaticEval);
             }
 
@@ -373,7 +377,7 @@ public sealed partial class Engine
             (rawStaticEval, _) = position.StaticEvaluation(Game.HalfMovesWithoutCaptureOrPawnMove, _pawnEvalTable, ref evaluationContext);
             staticEval = CorrectStaticEvaluation(position, rawStaticEval);
 
-            if (!ttHit)
+            if (!ttHit && !isRoot)
             {
                 _tt.SaveStaticEval(position, Game.HalfMovesWithoutCaptureOrPawnMove, rawStaticEval, ttPv);
             }
