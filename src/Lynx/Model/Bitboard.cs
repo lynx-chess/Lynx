@@ -212,8 +212,8 @@ public static class BitboardExtensions
 #if !LYNX_MONO
         return BitOperations.TrailingZeroCount(board);
 #else
-        // Mono has no TrailingZeroCount intrinsic on ppc64/s390x, and its software fallback calls a De Bruijn lookup table getter that Mono doesn't inline.
-        // This appears to be faster than that
+        // Mono has no TrailingZeroCount intrinsic on ppc64/s390x, and its software fallback calls a De Bruijn lookup table getter that Mono doesn't inline
+        // Invoking CountBits is significantly faster than that (#2943)
         return CountBits(~board & (board - 1));
 #endif
     }
@@ -231,8 +231,8 @@ public static class BitboardExtensions
 #if !LYNX_MONO
         index = BitOperations.TrailingZeroCount(board);
 #else
-        // Mono has no TrailingZeroCount intrinsic on ppc64/s390x, and its software fallback calls a De Bruijn lookup table getter that Mono doesn't inline.
-        // This appears to be faster than that
+        // Mono has no TrailingZeroCount intrinsic on ppc64/s390x, and its software fallback calls a De Bruijn lookup table getter that Mono doesn't inline
+        // Invoking CountBits is significantly faster than that (#2943)
         index = CountBits(~board & (board - 1));
 #endif
 
