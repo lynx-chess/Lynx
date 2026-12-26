@@ -22,6 +22,7 @@ public unsafe ref struct EvaluationContext
     public int WhiteKingRingAttacks;
     public int BlackKingRingAttacks;
 
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public EvaluationContext(Span<Bitboard> buffer)
     {
         Debug.Assert(buffer.Length == RequiredBufferSize);

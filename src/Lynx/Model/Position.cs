@@ -133,8 +133,17 @@ public unsafe partial class Position : IDisposable
         get => PieceBitboards[(int)Piece.K] | PieceBitboards[(int)Piece.k];
     }
 
-    public int WhiteKingSquare => PieceBitboards[(int)Piece.K].GetLS1BIndex();
-    public int BlackKingSquare => PieceBitboards[(int)Piece.k].GetLS1BIndex();
+    public int WhiteKingSquare
+    {
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        get => PieceBitboards[(int)Piece.K].GetLS1BIndex();
+    }
+
+    public int BlackKingSquare
+    {
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        get => PieceBitboards[(int)Piece.k].GetLS1BIndex();
+    }
 
     public int InitialKingSquare(int side) =>
         side == (int)Side.White
