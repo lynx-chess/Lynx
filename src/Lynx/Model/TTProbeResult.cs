@@ -1,4 +1,5 @@
-﻿using System.Runtime.InteropServices;
+﻿using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
 
 namespace Lynx.Model;
 
@@ -19,6 +20,7 @@ public readonly ref struct TTProbeResult
 
     public readonly bool WasPv;
 
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public TTProbeResult(int score, short bestMove, NodeType nodeType, int staticEval, int depth, bool wasPv)
     {
         Score = score;
