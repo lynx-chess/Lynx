@@ -428,6 +428,7 @@ public sealed class UCIHandler
 #if LYNX_MONO
                 "Runtime = Mono (no tiered compilation, PGO or hardware intrinsics on this architecture)",
                 $"MONO_ENV_OPTIONS = {Environment.GetEnvironmentVariable("MONO_ENV_OPTIONS")}",
+                $"JIT optimizations set by Lynx = {MonoJitOptions.Status}",
                 $"MONO_THREADS_SUSPEND = {Environment.GetEnvironmentVariable("MONO_THREADS_SUSPEND")}",
 #endif
             ];
