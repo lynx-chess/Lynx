@@ -22,9 +22,10 @@ public unsafe ref struct EvaluationContext
 
     public readonly Bitboard* DoubleAttacksBySide;
 
-    public int WhiteKingRingAttacks;
-    public int BlackKingRingAttacks;
+    public int WhiteKingDanger;
+    public int BlackKingDanger;
 
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public EvaluationContext(Span<Bitboard> buffer)
     {
         Debug.Assert(buffer.Length == RequiredBufferSize);
@@ -41,8 +42,8 @@ public unsafe ref struct EvaluationContext
     {
         new Span<Bitboard>(Attacks, RequiredBufferSize).Clear();
 
-        WhiteKingRingAttacks = 0;
-        BlackKingRingAttacks = 0;
+        WhiteKingDanger = 0;
+        BlackKingDanger = 0;
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -54,15 +55,15 @@ public unsafe ref struct EvaluationContext
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public void IncreaseKingRingAttacks(int side, int count)
+    public void IncreaseEnemyKingDanger(int attackingSide, int danger)
     {
-        if (side == (int)Side.White)
+        if (attackingSide == (int)Side.White)
         {
-            WhiteKingRingAttacks += count;
+            BlackKingDanger += danger;
         }
         else
         {
-            BlackKingRingAttacks += count;
+            WhiteKingDanger += danger;
         }
     }
 }

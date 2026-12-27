@@ -36,10 +36,10 @@ public static unsafe class ZobristTable
         _pieceTable = CopyToPinnedArray(InitializeZobristTable(random));
 
         _50mrTableLength = Constants.HalfMovesCounterLength;
-        _50mrTable = AllocatePinnedArray(_50mrTableLength, out ulong[] fiftyMovesRuleTable);
+        _50mrTable = AllocatePinnedArray(_50mrTableLength, out Span<ulong> fiftyMovesRuleTable);
         Initialize50mrTable(fiftyMovesRuleTable, random);
 
-        _castleHashes = AllocatePinnedArray(CastleHashesLength, out ulong[] castleHashes);
+        _castleHashes = AllocatePinnedArray(CastleHashesLength, out Span<ulong> castleHashes);
 
         ulong WK_Hash = PieceHash((int)BoardSquare.a8, (int)Piece.p);
         ulong WQ_Hash = PieceHash((int)BoardSquare.b8, (int)Piece.p);
