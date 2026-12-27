@@ -375,8 +375,12 @@ public sealed partial class Engine
                     && !(ttHit && ttEntry.Depth > depth - Configuration.EngineSettings.Probcut_DepthReduction
                             && ttScore < probCutBeta))
                 {
+                    var localPppositeSide = Utils.OppositeSide((int)position.Side);
+                    var localOppositeSideAttacks = evaluationContext.AttacksBySide[localPppositeSide];
+                    var localOppositeSideAttacksByPiece = evaluationContext.Attacks + Utils.PieceOffset(localPppositeSide);
+
                     var probCutScore = ProbCut(cancellationToken, position, depth, ply, probCutBeta, staticEval, rawStaticEval, ttPv, cutnode, ttEntry.BestMove,
-                        evaluationContext.AttacksBySide[Utils.OppositeSide((int)position.Side)]);
+                        localOppositeSideAttacks, localOppositeSideAttacksByPiece);
 
                     if (probCutScore != EvaluationConstants.NoScore)
                     {
@@ -874,12 +878,12 @@ public sealed partial class Engine
     [SkipLocalsInit]
     [MethodImpl(MethodImplOptions.NoInlining)]
     private unsafe int ProbCut(CancellationToken cancellationToken, Position position, int depth, int ply, int probCutBeta, int staticEval, int rawStaticEval,
-        bool ttPv, bool cutnode, ShortMove ttBestMove, Bitboard oppositeSideAttacks)
+        bool ttPv, bool cutnode, ShortMove ttBestMove, Bitboard oppositeSideAttacks, Bitboard* oppositeSideAttacksByPiece)
     {
         Move* moves = stackalloc Move[Constants.MaxNumberOfPseudolegalNoisyMovesInAPosition];
         int* moveScores = stackalloc int[Constants.MaxNumberOfPseudolegalNoisyMovesInAPosition];
 
-        var movePicker = new MovePicker(position, ttBestMove, oppositeSideAttacks, ply, moves, moveScores, Constants.MaxNumberOfPseudolegalNoisyMovesInAPosition, isInCheck: false, capturesOnly: true);
+        var movePicker = new MovePicker(position, ttBestMove, oppositeSideAttacks, oppositeSideAttacksByPiece, ply, moves, moveScores, Constants.MaxNumberOfPseudolegalNoisyMovesInAPosition, isInCheck: false, capturesOnly: true);
 
         var seeThreshold = probCutBeta - staticEval;
         var probCutDepth = depth - Configuration.EngineSettings.Probcut_DepthReduction;
