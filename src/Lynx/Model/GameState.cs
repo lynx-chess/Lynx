@@ -1,4 +1,5 @@
-﻿using System.Runtime.InteropServices;
+﻿using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
 
 namespace Lynx.Model;
 
@@ -29,6 +30,7 @@ public readonly unsafe struct GameState
 
     public readonly bool IsIncrementalEval;
 
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public GameState(Position position)
     {
         ZobristKey = position.UniqueIdentifier;

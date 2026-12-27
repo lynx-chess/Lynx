@@ -20,6 +20,7 @@ public sealed partial class Engine
     /// Best score Side's to move's opponent can achieve, assuming best play by Side to move.
     /// </param>
     [SkipLocalsInit]
+    [MethodImpl(MethodImplOptions.NoInlining)]
     private unsafe int NegaMax(CancellationToken cancellationToken, int depth, int ply, int alpha, int beta, bool cutnode,
         bool parentWasNullMove = false, bool isVerifyingSE = false)
     {
@@ -613,14 +614,6 @@ public sealed partial class Engine
             Game.AddToPositionHashHistory(position.UniqueIdentifier);
             stack.Move = move;
 
-            [MethodImpl(MethodImplOptions.AggressiveInlining)]
-            void RevertMove()
-            {
-                Game.HalfMovesWithoutCaptureOrPawnMove = oldHalfMovesWithoutCaptureOrPawnMove;
-                Game.RemoveFromPositionHashHistory();
-                position.UnmakeMove(move, gameState);
-            }
-
             int score = 0;
 
             if (canBeRepetition && (Game.IsThreefoldRepetition(ply) || Game.Is50MovesRepetition()))
@@ -771,7 +764,10 @@ public sealed partial class Engine
             }
 
             // After making a move
-            RevertMove();
+            Game.HalfMovesWithoutCaptureOrPawnMove = oldHalfMovesWithoutCaptureOrPawnMove;
+            Game.RemoveFromPositionHashHistory();
+            position.UnmakeMove(move, gameState);
+
             if (isRoot)
             {
                 var nodesSpentInThisMove = _nodes - previousNodes;
@@ -956,6 +952,7 @@ public sealed partial class Engine
     /// Defaults to the works possible score for Black, Int.MaxValue
     /// </param>
     [SkipLocalsInit]
+    [MethodImpl(MethodImplOptions.NoInlining)]
     public unsafe int QuiescenceSearch(CancellationToken cancellationToken, int ply, int alpha, int beta, bool pvNode)
     {
         var position = Game.CurrentPosition;
@@ -1049,12 +1046,16 @@ public sealed partial class Engine
             }
         }
 
-        var oppositeSideAttacks = evaluationContext.AttacksBySide[Utils.OppositeSide((int)position.Side)];
+        var oppositeSide = Utils.OppositeSide((int)position.Side);
+        var oppositeSideAttacks = evaluationContext.AttacksBySide[oppositeSide];
         if (isInCheck && oppositeSideAttacks == 0)
         {
-            // Needed for quiet evasions generation
-            oppositeSideAttacks = position.OppositeSideAttacks();
+            // Needed for quiet evasions generation and ordering
+            oppositeSideAttacks = position.OppositeSideAttacks(ref evaluationContext);
         }
+
+        // They may not be populated when not in check, but they're only used to order quiet moves
+        var oppositeSideAttacksByPiece = evaluationContext.Attacks + Utils.PieceOffset(oppositeSide);
 
         var poolSize = isInCheck
             ? Constants.MaxNumberOfPseudolegalMovesInAPosition
@@ -1063,7 +1064,7 @@ public sealed partial class Engine
         Move* moves = stackalloc Move[poolSize];
         int* moveScores = stackalloc int[poolSize];
 
-        var movePicker = new MovePicker(position, ttBestMove, oppositeSideAttacks, ply, moves, moveScores, poolSize, isInCheck: isInCheck, capturesOnly: !isInCheck);
+        var movePicker = new MovePicker(position, ttBestMove, oppositeSideAttacks, oppositeSideAttacksByPiece, ply, moves, moveScores, poolSize, isInCheck: isInCheck, capturesOnly: !isInCheck);
 
         var nodeType = NodeType.Alpha;
         Move? bestMove = null;
@@ -1121,6 +1122,7 @@ public sealed partial class Engine
             int score = -QuiescenceSearch(cancellationToken, ply + 1, -beta, -alpha, pvNode);
 #pragma warning restore S2234 // Arguments should be passed in the same order as the method parameters
 
+            // After making a move
             Game.HalfMovesWithoutCaptureOrPawnMove = oldHalfMovesWithoutCaptureOrPawnMove;
             Game.RemoveFromPositionHashHistory();
             position.UnmakeMove(move, gameState);

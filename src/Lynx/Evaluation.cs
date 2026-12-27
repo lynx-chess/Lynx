@@ -35,7 +35,11 @@ public unsafe partial class Position
     /// Evaluates material and position in a NegaMax style.
     /// That is, positive scores always favour playing <see cref="_side"/>.
     /// </summary>
+#if LYNX_MONO
+    [MethodImpl(MethodImplOptions.NoInlining)]
+#else
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
+#endif
     public (int Score, int Phase) StaticEvaluation(int movesWithoutCaptureOrPawnMove, PawnTableElement[] pawnEvalTable, ref EvaluationContext evaluationContext)
     {
         //var result = OnlineTablebaseProber.EvaluationSearch(this, movesWithoutCaptureOrPawnMove, cancellationToken);
@@ -59,6 +63,9 @@ public unsafe partial class Position
         evaluationContext.AttacksBySide[(int)Side.White] = evaluationContext.Attacks[(int)Piece.P] = whitePawnAttacks;
         evaluationContext.AttacksBySide[(int)Side.Black] = evaluationContext.Attacks[(int)Piece.p] = blackPawnAttacks;
 
+        evaluationContext.DoubleAttacksBySide[(int)Side.White] = whitePawns.ShiftUpRight() & whitePawns.ShiftUpLeft();
+        evaluationContext.DoubleAttacksBySide[(int)Side.Black] = blackPawns.ShiftDownRight() & blackPawns.ShiftDownLeft();
+
         var whiteKing = PieceBitboards[(int)Piece.K].GetLS1BIndex();
         var blackKing = PieceBitboards[(int)Piece.k].GetLS1BIndex();
 
@@ -67,195 +74,55 @@ public unsafe partial class Position
 
         Debug.Assert((uint)blackKing < KingRing.Length);
         int whitePawnKingRingAttacks = (whitePawnAttacks & EvaluationTablesPinned.KingRing[blackKing]).CountBits();
-        evaluationContext.IncreaseKingRingAttacks((int)Side.White, whitePawnKingRingAttacks);
+        evaluationContext.IncreaseEnemyKingDanger((int)Side.White, KingDangerPawnRingAttack * whitePawnKingRingAttacks);
 
         Debug.Assert((uint)whiteKing < KingRing.Length);
         int blackPawnKingRingAttacks = (blackPawnAttacks & EvaluationTablesPinned.KingRing[whiteKing]).CountBits();
-        evaluationContext.IncreaseKingRingAttacks((int)Side.Black, blackPawnKingRingAttacks);
+        evaluationContext.IncreaseEnemyKingDanger((int)Side.Black, KingDangerPawnRingAttack * blackPawnKingRingAttacks);
 
-        if (IsIncrementalEval)
+        if (!IsIncrementalEval)
         {
-            packedScore = IncrementalEvalAccumulator;
-            gamePhase = IncrementalPhaseAccumulator;
-
-            var kingPawnIndex = _kingPawnUniqueIdentifier & Constants.KingPawnHashMask;
-            ref var entry = ref pawnEvalTable[kingPawnIndex];
-
-            // pawnEvalTable hit: We can reuse cached eval for pawn additional evaluation + PieceProtectedByPawnBonus + KingShieldBonus
-            if (entry.Key == _kingPawnUniqueIdentifier)
-            {
-                packedScore += entry.PackedScore;
-            }
-            // Not hit in pawnEvalTable table
-            else
-            {
-                var pawnScore = PawnStructureEvaluation(whitePawns, blackPawns, whitePawnAttacks, blackPawnAttacks, whiteKing, blackKing, whitePawnKingRingAttacks, blackPawnKingRingAttacks);
-
-                var whitePawnsCopy = whitePawns;
-                while (whitePawnsCopy.NotEmpty())
-                {
-                    whitePawnsCopy = whitePawnsCopy.WithoutLS1B(out var pieceSquareIndex);
-
-                    pawnScore += PawnAdditionalEvaluation(ref evaluationContext, whiteBucket, blackBucket, pieceSquareIndex, (int)Piece.P, whiteKing, blackKing);
-                }
-
-                var blackPawnsCopy = blackPawns;
-                while (blackPawnsCopy.NotEmpty())
-                {
-                    blackPawnsCopy = blackPawnsCopy.WithoutLS1B(out var pieceSquareIndex);
-
-                    pawnScore -= PawnAdditionalEvaluation(ref evaluationContext, blackBucket, whiteBucket, pieceSquareIndex, (int)Piece.p, blackKing, whiteKing);
-                }
-
-                entry.Update(_kingPawnUniqueIdentifier, pawnScore);
-                packedScore += pawnScore;
-            }
-
-            // White pieces additional eval and pawn attacks, except pawn and king
-            for (int pieceIndex = (int)Piece.N; pieceIndex < (int)Piece.K; ++pieceIndex)
-            {
-                // Bitboard copy that we 'empty'
-                var bitboard = PieceBitboards[pieceIndex];
-
-                Debug.Assert((uint)pieceIndex < PieceProtectedByPawnBonus.Length);
-                packedScore += EvaluationTablesPinned.PieceProtectedByPawnBonus[pieceIndex] * (whitePawnAttacks & bitboard).CountBits();
-
-                while (bitboard.NotEmpty())
-                {
-                    bitboard = bitboard.WithoutLS1B(out var pieceSquareIndex);
-
-                    packedScore += AdditionalPieceEvaluation(ref evaluationContext, pieceSquareIndex, whiteBucket, blackBucket, pieceIndex, (int)Side.White, blackPawnAttacks, blackKing);
-                }
-            }
-
-            // Black pieces additional eval and pawn attacks, except pawn and king
-            for (int pieceIndex = (int)Piece.n; pieceIndex < (int)Piece.k; ++pieceIndex)
-            {
-                // Bitboard copy that we 'empty'
-                var bitboard = PieceBitboards[pieceIndex];
-
-                // Pieces protected by pawns bonus
-                Debug.Assert((uint)(pieceIndex - 6) < PieceProtectedByPawnBonus.Length);
-                packedScore -= EvaluationTablesPinned.PieceProtectedByPawnBonus[pieceIndex - 6] * (blackPawnAttacks & bitboard).CountBits();
-
-                while (bitboard.NotEmpty())
-                {
-                    bitboard = bitboard.WithoutLS1B(out var pieceSquareIndex);
-
-                    packedScore -= AdditionalPieceEvaluation(ref evaluationContext, pieceSquareIndex, blackBucket, whiteBucket, pieceIndex, (int)Side.Black, whitePawnAttacks, whiteKing);
-                }
-            }
+            RecalculateIncrementalEval(whiteBucket, blackBucket);
         }
+
+        packedScore = IncrementalEvalAccumulator;
+        gamePhase = IncrementalPhaseAccumulator;
+
+        var kingPawnIndex = _kingPawnUniqueIdentifier & Constants.KingPawnHashMask;
+        ref var entry = ref pawnEvalTable[kingPawnIndex];
+
+        // pawnEvalTable hit: We can reuse cached eval for pawn additional evaluation + PieceProtectedByPawnBonus + KingShieldBonus
+        if (entry.Key == _kingPawnUniqueIdentifier)
+        {
+            packedScore += entry.PackedScore;
+        }
+        // Not hit in pawnEvalTable table
         else
         {
-            IncrementalEvalAccumulator = 0;
-            IncrementalPhaseAccumulator = 0;
+            var pawnScore = PawnStructureEvaluation(whitePawns, blackPawns, whitePawnAttacks, blackPawnAttacks, whiteKing, blackKing, whitePawnKingRingAttacks, blackPawnKingRingAttacks);
 
-            var kingPawnIndex = _kingPawnUniqueIdentifier & Constants.KingPawnHashMask;
-            ref var entry = ref pawnEvalTable[kingPawnIndex];
-
-            // pawnTable hit: We can reuse cached eval for pawn structure + each individual pawn additional evaluation
-            if (entry.Key == _kingPawnUniqueIdentifier)
+            var whitePawnsCopy = whitePawns;
+            while (whitePawnsCopy.NotEmpty())
             {
-                packedScore += entry.PackedScore;
+                whitePawnsCopy = whitePawnsCopy.WithoutLS1B(out var pieceSquareIndex);
 
-                // White pawns
-                var whitePawnsCopy = PieceBitboards[(int)Piece.P];
-                while (whitePawnsCopy.NotEmpty())
-                {
-                    whitePawnsCopy = whitePawnsCopy.WithoutLS1B(out var pieceSquareIndex);
-
-                    IncrementalEvalAccumulator += PSQT(whiteBucket, blackBucket, (int)Piece.P, pieceSquareIndex);
-                }
-
-                // Black pawns
-                var blackPawnsCopy = PieceBitboards[(int)Piece.p];
-                while (blackPawnsCopy.NotEmpty())
-                {
-                    blackPawnsCopy = blackPawnsCopy.WithoutLS1B(out var pieceSquareIndex);
-
-                    IncrementalEvalAccumulator += PSQT(blackBucket, whiteBucket, (int)Piece.p, pieceSquareIndex);
-                }
-            }
-            // Not hit in pawnTable table
-            else
-            {
-                var pawnScore = PawnStructureEvaluation(whitePawns, blackPawns, whitePawnAttacks, blackPawnAttacks, whiteKing, blackKing, whitePawnKingRingAttacks, blackPawnKingRingAttacks);
-
-                // Bitboard copy that we 'empty'
-                var whitePawnsCopy = whitePawns;
-                while (whitePawnsCopy.NotEmpty())
-                {
-                    whitePawnsCopy = whitePawnsCopy.WithoutLS1B(out var pieceSquareIndex);
-
-                    IncrementalEvalAccumulator += PSQT(whiteBucket, blackBucket, (int)Piece.P, pieceSquareIndex);
-
-                    pawnScore += PawnAdditionalEvaluation(ref evaluationContext, whiteBucket, blackBucket, pieceSquareIndex, (int)Piece.P, whiteKing, blackKing);
-                }
-
-                var blackPawnsCopy = blackPawns;
-                while (blackPawnsCopy.NotEmpty())
-                {
-                    blackPawnsCopy = blackPawnsCopy.WithoutLS1B(out var pieceSquareIndex);
-
-                    IncrementalEvalAccumulator += PSQT(blackBucket, whiteBucket, (int)Piece.p, pieceSquareIndex);
-
-                    pawnScore -= PawnAdditionalEvaluation(ref evaluationContext, blackBucket, whiteBucket, pieceSquareIndex, (int)Piece.p, blackKing, whiteKing);
-                }
-
-                entry.Update(_kingPawnUniqueIdentifier, pawnScore);
-                packedScore += pawnScore;
+                pawnScore += PawnAdditionalEvaluation(ref evaluationContext, whiteBucket, blackBucket, pieceSquareIndex, (int)Piece.P, whiteKing, blackKing);
             }
 
-            ref var phaseByPiece = ref MemoryMarshal.GetReference(GamePhaseByPiece);
-
-            // White pieces PSQTs and additional eval and pawn attacks, except king and pawn
-            for (int pieceIndex = (int)Piece.N; pieceIndex < (int)Piece.K; ++pieceIndex)
+            var blackPawnsCopy = blackPawns;
+            while (blackPawnsCopy.NotEmpty())
             {
-                // Bitboard copy that we 'empty'
-                var bitboard = PieceBitboards[pieceIndex];
+                blackPawnsCopy = blackPawnsCopy.WithoutLS1B(out var pieceSquareIndex);
 
-                Debug.Assert((uint)pieceIndex < PieceProtectedByPawnBonus.Length);
-                packedScore += EvaluationTablesPinned.PieceProtectedByPawnBonus[pieceIndex] * (whitePawnAttacks & bitboard).CountBits();
-
-                while (bitboard.NotEmpty())
-                {
-                    bitboard = bitboard.WithoutLS1B(out var pieceSquareIndex);
-
-                    IncrementalEvalAccumulator += PSQT(whiteBucket, blackBucket, pieceIndex, pieceSquareIndex);
-
-                    IncrementalPhaseAccumulator += Unsafe.Add(ref phaseByPiece, pieceIndex);
-
-                    packedScore += AdditionalPieceEvaluation(ref evaluationContext, pieceSquareIndex, whiteBucket, blackBucket, pieceIndex, (int)Side.White, blackPawnAttacks, blackKing);
-                }
+                pawnScore -= PawnAdditionalEvaluation(ref evaluationContext, blackBucket, whiteBucket, pieceSquareIndex, (int)Piece.p, blackKing, whiteKing);
             }
 
-            // Black pieces PSQTs and additional eval and pawn attacks, except king and pawn
-            for (int pieceIndex = (int)Piece.n; pieceIndex < (int)Piece.k; ++pieceIndex)
-            {
-                // Bitboard copy that we 'empty'
-                var bitboard = PieceBitboards[pieceIndex];
-
-                // Pieces protected by pawns bonus
-                Debug.Assert((uint)(pieceIndex - 6) < PieceProtectedByPawnBonus.Length);
-                packedScore -= EvaluationTablesPinned.PieceProtectedByPawnBonus[pieceIndex - 6] * (blackPawnAttacks & bitboard).CountBits();
-
-                while (bitboard.NotEmpty())
-                {
-                    bitboard = bitboard.WithoutLS1B(out var pieceSquareIndex);
-
-                    IncrementalEvalAccumulator += PSQT(blackBucket, whiteBucket, pieceIndex, pieceSquareIndex);
-
-                    IncrementalPhaseAccumulator += Unsafe.Add(ref phaseByPiece, pieceIndex);
-
-                    packedScore -= AdditionalPieceEvaluation(ref evaluationContext, pieceSquareIndex, blackBucket, whiteBucket, pieceIndex, (int)Side.Black, whitePawnAttacks, whiteKing);
-                }
-            }
-
-            packedScore += IncrementalEvalAccumulator;
-            gamePhase += IncrementalPhaseAccumulator;
-            IsIncrementalEval = true;
+            entry.Update(_kingPawnUniqueIdentifier, pawnScore);
+            packedScore += pawnScore;
         }
+
+        packedScore += PiecesAdditionalEvaluation(ref evaluationContext, (int)Side.White, whiteBucket, blackBucket, whitePawnAttacks, blackPawnAttacks, blackKing)
+            - PiecesAdditionalEvaluation(ref evaluationContext, (int)Side.Black, blackBucket, whiteBucket, blackPawnAttacks, whitePawnAttacks, whiteKing);
 
         // Kings - they can't be incremental due to the king buckets
         packedScore +=
@@ -268,13 +135,11 @@ public unsafe partial class Position
 
         Debug.Assert((uint)whiteKing < BoardLength);
         var whiteKingAttacks = Attacks.KingAttacks[whiteKing];
-        evaluationContext.Attacks[(int)Piece.K] |= whiteKingAttacks;
-        evaluationContext.AttacksBySide[(int)Side.White] |= whiteKingAttacks;
+        evaluationContext.AddAttacks((int)Piece.K, (int)Side.White, whiteKingAttacks);
 
         Debug.Assert((uint)blackKing < BoardLength);
         var blackKingAttacks = Attacks.KingAttacks[blackKing];
-        evaluationContext.Attacks[(int)Piece.k] |= blackKingAttacks;
-        evaluationContext.AttacksBySide[(int)Side.Black] |= blackKingAttacks;
+        evaluationContext.AddAttacks((int)Piece.k, (int)Side.Black, blackKingAttacks);
 
         // King mobility
         var whiteKingAttacksCount =
@@ -293,17 +158,6 @@ public unsafe partial class Position
             - EvaluationTablesPinned.KingMobilityBonus[blackKingAttacksCount];
 
         AssertAttackPopulation(ref evaluationContext);
-
-        // Total king rings attacks
-        Debug.Assert((uint)Math.Min(13, evaluationContext.WhiteKingRingAttacks) < TotalKingRingAttacksBonus.Length);
-        Debug.Assert((uint)Math.Min(13, evaluationContext.BlackKingRingAttacks) < TotalKingRingAttacksBonus.Length);
-        packedScore +=
-            EvaluationTablesPinned.TotalKingRingAttacksBonus[Math.Min(13, evaluationContext.WhiteKingRingAttacks)]
-            - EvaluationTablesPinned.TotalKingRingAttacksBonus[Math.Min(13, evaluationContext.BlackKingRingAttacks)];
-
-        // Weak king ring squares
-        packedScore += WeakKingRingSquares(ref evaluationContext, whiteKing, (int)Side.White, (int)Side.Black)
-            - WeakKingRingSquares(ref evaluationContext, blackKing, (int)Side.Black, (int)Side.White);
 
         // Bishop pair bonus
         if (PieceBitboards[(int)Piece.B].CountBits() >= 2)
@@ -328,6 +182,10 @@ public unsafe partial class Position
         // Checks
         packedScore += Checks(ref evaluationContext, (int)Side.White, (int)Side.Black)
             - Checks(ref evaluationContext, (int)Side.Black, (int)Side.White);
+
+        // King danger
+        packedScore += KingDanger(ref evaluationContext, blackKing, (int)Side.Black, (int)Side.White)
+            - KingDanger(ref evaluationContext, whiteKing, (int)Side.White, (int)Side.Black);
 
         if (gamePhase > MaxPhase)    // Early promotions
         {
@@ -463,6 +321,45 @@ public unsafe partial class Position
         return (sideEval, gamePhase);
     }
 
+    /// <summary>
+    /// PSQT and phase of all the pieces except the kings, needed when a king moves to a different bucket.
+    /// Updated incrementally by <see cref="MakeMove(int)"/> the rest of the time
+    /// </summary>
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private void RecalculateIncrementalEval(int whiteBucket, int blackBucket)
+    {
+        int packedScore = 0;
+        int phase = 0;
+
+        for (int pieceIndex = (int)Piece.P; pieceIndex < (int)Piece.K; ++pieceIndex)
+        {
+            var bitboard = PieceBitboards[pieceIndex];
+            phase += GamePhaseByPiece[pieceIndex] * bitboard.CountBits();
+
+            while (bitboard.NotEmpty())
+            {
+                bitboard = bitboard.WithoutLS1B(out var pieceSquareIndex);
+                packedScore += PSQT(whiteBucket, blackBucket, pieceIndex, pieceSquareIndex);
+            }
+        }
+
+        for (int pieceIndex = (int)Piece.p; pieceIndex < (int)Piece.k; ++pieceIndex)
+        {
+            var bitboard = PieceBitboards[pieceIndex];
+            phase += GamePhaseByPiece[pieceIndex] * bitboard.CountBits();
+
+            while (bitboard.NotEmpty())
+            {
+                bitboard = bitboard.WithoutLS1B(out var pieceSquareIndex);
+                packedScore += PSQT(blackBucket, whiteBucket, pieceIndex, pieceSquareIndex);
+            }
+        }
+
+        IncrementalEvalAccumulator = packedScore;
+        IncrementalPhaseAccumulator = phase;
+        IsIncrementalEval = true;
+    }
+
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public int Phase()
     {
@@ -515,19 +412,47 @@ public unsafe partial class Position
     public static int MatedScore(int ply) => -CheckMateBaseEvaluation + ply;
 
     /// <summary>
-    /// Doesn't include <see cref="Piece.P"/>, <see cref="Piece.p"/>, <see cref="Piece.K"/> and <see cref="Piece.k"/> evaluation
+    /// Knights, bishops, rooks and queens
     /// </summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    internal int AdditionalPieceEvaluation(ref EvaluationContext evaluationContext, int pieceSquareIndex, int bucket, int oppositeSideBucket, int pieceIndex, int pieceSide, Bitboard enemyPawnAttacks, int oppositeSideKingSquare)
+    private int PiecesAdditionalEvaluation(ref EvaluationContext evaluationContext, int side, int bucket, int oppositeSideBucket, Bitboard sameSidePawnAttacks, Bitboard enemyPawnAttacks, int oppositeSideKingSquare)
     {
-        return pieceIndex switch
+        var offset = Utils.PieceOffset(side);
+        int packedBonus = 0;
+
+        var knights = PieceBitboards[(int)Piece.N + offset];
+        packedBonus += EvaluationTablesPinned.PieceProtectedByPawnBonus[(int)Piece.N] * (sameSidePawnAttacks & knights).CountBits();
+        while (knights.NotEmpty())
         {
-            (int)Piece.R or (int)Piece.r => RookAdditionalEvaluation(ref evaluationContext, pieceSquareIndex, bucket, oppositeSideBucket, pieceIndex, pieceSide, enemyPawnAttacks, oppositeSideKingSquare),
-            (int)Piece.B or (int)Piece.b => BishopAdditionalEvaluation(ref evaluationContext, pieceSquareIndex, pieceIndex, pieceSide, enemyPawnAttacks, oppositeSideKingSquare),
-            (int)Piece.N or (int)Piece.n => KnightAdditionalEvaluation(ref evaluationContext, pieceSquareIndex, pieceIndex, pieceSide, enemyPawnAttacks, oppositeSideKingSquare),
-            (int)Piece.Q or (int)Piece.q => QueenAdditionalEvaluation(ref evaluationContext, pieceSquareIndex, pieceIndex, pieceSide, enemyPawnAttacks, oppositeSideKingSquare),
-            _ => 0,
-        };
+            knights = knights.WithoutLS1B(out var square);
+            packedBonus += KnightAdditionalEvaluation(ref evaluationContext, square, (int)Piece.N + offset, side, enemyPawnAttacks, oppositeSideKingSquare);
+        }
+
+        var bishops = PieceBitboards[(int)Piece.B + offset];
+        packedBonus += EvaluationTablesPinned.PieceProtectedByPawnBonus[(int)Piece.B] * (sameSidePawnAttacks & bishops).CountBits();
+        while (bishops.NotEmpty())
+        {
+            bishops = bishops.WithoutLS1B(out var square);
+            packedBonus += BishopAdditionalEvaluation(ref evaluationContext, square, (int)Piece.B + offset, side, enemyPawnAttacks, oppositeSideKingSquare);
+        }
+
+        var rooks = PieceBitboards[(int)Piece.R + offset];
+        packedBonus += EvaluationTablesPinned.PieceProtectedByPawnBonus[(int)Piece.R] * (sameSidePawnAttacks & rooks).CountBits();
+        while (rooks.NotEmpty())
+        {
+            rooks = rooks.WithoutLS1B(out var square);
+            packedBonus += RookAdditionalEvaluation(ref evaluationContext, square, bucket, oppositeSideBucket, (int)Piece.R + offset, side, enemyPawnAttacks, oppositeSideKingSquare);
+        }
+
+        var queens = PieceBitboards[(int)Piece.Q + offset];
+        packedBonus += EvaluationTablesPinned.PieceProtectedByPawnBonus[(int)Piece.Q] * (sameSidePawnAttacks & queens).CountBits();
+        while (queens.NotEmpty())
+        {
+            queens = queens.WithoutLS1B(out var square);
+            packedBonus += QueenAdditionalEvaluation(ref evaluationContext, square, (int)Piece.Q + offset, side, enemyPawnAttacks, oppositeSideKingSquare);
+        }
+
+        return packedBonus;
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -649,15 +574,14 @@ public unsafe partial class Position
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private int KnightAdditionalEvaluation(ref EvaluationContext evaluationContext, int squareIndex, int pieceIndex, int pieceSide, Bitboard enemyPawnAttacks, int oppositeSideKingSquare)
+    internal int KnightAdditionalEvaluation(ref EvaluationContext evaluationContext, int squareIndex, int pieceIndex, int pieceSide, Bitboard enemyPawnAttacks, int oppositeSideKingSquare)
     {
         const int pawnToKnightOffset = (int)Piece.N - (int)Piece.P;
         var sameSidePawns = PieceBitboards[pieceIndex - pawnToKnightOffset];
 
         Debug.Assert((uint)squareIndex < BoardLength);
         var attacks = Attacks.KnightAttacks[squareIndex];
-        evaluationContext.Attacks[(int)Piece.N + Utils.PieceOffset(pieceSide)] |= attacks;
-        evaluationContext.AttacksBySide[pieceSide] |= attacks;
+        evaluationContext.AddAttacks(pieceIndex, pieceSide, attacks);
 
         // Mobility
         var squaresToExcludeFromMobility = ~(sameSidePawns | enemyPawnAttacks);
@@ -671,7 +595,7 @@ public unsafe partial class Position
         var kingRingAttacksCount = (attacks & kingRing).CountBits();
         packedBonus += KnightKingRingAttacksBonus * kingRingAttacksCount;
 
-        evaluationContext.IncreaseKingRingAttacks(pieceSide, kingRingAttacksCount);
+        evaluationContext.IncreaseEnemyKingDanger(pieceSide, KingDangerKnightRingAttack * kingRingAttacksCount);
 
         // Knight outposts
         var isWhite = pieceSide == (int)Side.White;
@@ -699,17 +623,14 @@ public unsafe partial class Position
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private int BishopAdditionalEvaluation(ref EvaluationContext evaluationContext, int squareIndex, int pieceIndex, int pieceSide, Bitboard enemyPawnAttacks, int oppositeSideKingSquare)
+    internal int BishopAdditionalEvaluation(ref EvaluationContext evaluationContext, int squareIndex, int pieceIndex, int pieceSide, Bitboard enemyPawnAttacks, int oppositeSideKingSquare)
     {
         const int pawnToBishopOffset = (int)Piece.B - (int)Piece.P;
         var sameSidePawns = PieceBitboards[pieceIndex - pawnToBishopOffset];
 
-        var offset = Utils.PieceOffset(pieceSide);
-
         var occupancy = OccupancyBitboards[(int)Side.Both];
         var attacks = Attacks.BishopAttacks(squareIndex, occupancy);
-        evaluationContext.Attacks[(int)Piece.B + offset] |= attacks;
-        evaluationContext.AttacksBySide[pieceSide] |= attacks;
+        evaluationContext.AddAttacks(pieceIndex, pieceSide, attacks);
 
         // Mobility
         var squaresToExcludeFromMobility = ~(sameSidePawns | enemyPawnAttacks);
@@ -723,7 +644,7 @@ public unsafe partial class Position
         var kingRingAttacksCount = (attacks & kingRing).CountBits();
         packedBonus += BishopKingRingAttacksBonus * kingRingAttacksCount;
 
-        evaluationContext.IncreaseKingRingAttacks(pieceSide, kingRingAttacksCount);
+        evaluationContext.IncreaseEnemyKingDanger(pieceSide, KingDangerBishopRingAttack * kingRingAttacksCount);
 
         // Bad bishop
         var sameColorPawns = sameSidePawns &
@@ -817,15 +738,14 @@ public unsafe partial class Position
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private int RookAdditionalEvaluation(ref EvaluationContext evaluationContext, int squareIndex, int bucket, int oppositeSideBucket, int pieceIndex, int pieceSide, Bitboard enemyPawnAttacks, int oppositeSideKingSquare)
+    internal int RookAdditionalEvaluation(ref EvaluationContext evaluationContext, int squareIndex, int bucket, int oppositeSideBucket, int pieceIndex, int pieceSide, Bitboard enemyPawnAttacks, int oppositeSideKingSquare)
     {
         const int pawnToRookOffset = (int)Piece.R - (int)Piece.P;
         var sameSidePawns = PieceBitboards[pieceIndex - pawnToRookOffset];
 
         var occupancy = OccupancyBitboards[(int)Side.Both];
         var attacks = Attacks.RookAttacks(squareIndex, occupancy);
-        evaluationContext.Attacks[(int)Piece.R + Utils.PieceOffset(pieceSide)] |= attacks;
-        evaluationContext.AttacksBySide[pieceSide] |= attacks;
+        evaluationContext.AddAttacks(pieceIndex, pieceSide, attacks);
 
         // Mobility
         var squaresToExcludeFromMobility = ~(sameSidePawns | enemyPawnAttacks);
@@ -839,7 +759,7 @@ public unsafe partial class Position
         var kingRingAttacksCount = (attacks & kingRing).CountBits();
         packedBonus += RookKingRingAttacksBonus * kingRingAttacksCount;
 
-        evaluationContext.IncreaseKingRingAttacks(pieceSide, kingRingAttacksCount);
+        evaluationContext.IncreaseEnemyKingDanger(pieceSide, KingDangerRookRingAttack * kingRingAttacksCount);
 
         var fileMask = Masks.FileMask(squareIndex);
 
@@ -880,15 +800,14 @@ public unsafe partial class Position
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private int QueenAdditionalEvaluation(ref EvaluationContext evaluationContext, int squareIndex, int pieceIndex, int pieceSide, Bitboard enemyPawnAttacks, int oppositeSideKingSquare)
+    internal int QueenAdditionalEvaluation(ref EvaluationContext evaluationContext, int squareIndex, int pieceIndex, int pieceSide, Bitboard enemyPawnAttacks, int oppositeSideKingSquare)
     {
         const int pawnToQueenOffset = (int)Piece.Q - (int)Piece.P;
         var sameSidePawns = PieceBitboards[pieceIndex - pawnToQueenOffset];
 
         var occupancy = OccupancyBitboards[(int)Side.Both];
         var attacks = Attacks.QueenAttacks(squareIndex, occupancy);
-        evaluationContext.Attacks[(int)Piece.Q + Utils.PieceOffset(pieceSide)] |= attacks;
-        evaluationContext.AttacksBySide[pieceSide] |= attacks;
+        evaluationContext.AddAttacks(pieceIndex, pieceSide, attacks);
 
         // Mobility
         var squaresToExcludeFromMobility = ~(sameSidePawns | enemyPawnAttacks);
@@ -902,7 +821,7 @@ public unsafe partial class Position
         var kingRingAttacksCount = (attacks & kingRing).CountBits();
         packedBonus += QueenKingRingAttacksBonus * kingRingAttacksCount;
 
-        evaluationContext.IncreaseKingRingAttacks(pieceSide, kingRingAttacksCount);
+        evaluationContext.IncreaseEnemyKingDanger(pieceSide, KingDangerQueenRingAttack * kingRingAttacksCount);
 
         return packedBonus;
     }
@@ -956,8 +875,47 @@ public unsafe partial class Position
             + (KingShieldNonAttackedBonus * nonAttackedShieldCount);
     }
 
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private int KingDanger(ref EvaluationContext evaluationContext, int kingSquare, int side, int oppositeSide)
+    {
+        var danger = side == (int)Side.White
+            ? evaluationContext.WhiteKingDanger
+            : evaluationContext.BlackKingDanger;
+
+        danger += KingDangerWeakRingSquare * WeakKingRingSquares(ref evaluationContext, kingSquare, side, oppositeSide);
+
+        Debug.Assert((uint)((side * 8) + Constants.File(kingSquare)) < KingFlank.Length);
+
+        var flank = EvaluationTablesPinned.KingFlank[(side * 8) + Constants.File(kingSquare)];
+
+        danger += (KingDangerFlankAttack * (flank & evaluationContext.AttacksBySide[oppositeSide]).CountBits())
+            + (KingDangerFlankDoubleAttack * (flank & evaluationContext.DoubleAttacksBySide[oppositeSide]).CountBits())
+            + (KingDangerFlankDefense * (flank & evaluationContext.AttacksBySide[side]).CountBits())
+            + (KingDangerFlankDoubleDefense * (flank & evaluationContext.DoubleAttacksBySide[side]).CountBits());
+
+        if (PieceBitboards[(int)Piece.Q + Utils.PieceOffset(oppositeSide)].Empty())
+        {
+            danger += KingDangerNoQueen;
+        }
+
+        return Utils.Pack((short)AdjustKingDanger(danger), 0);
+    }
+
     /// <summary>
-    /// Squares of our king ring attacked by the enemy and not protected by our pawns, knights, bishops or rooks
+    /// Quadratic when there's danger (danger / 8 + (danger * danger) / 1024), linear when it's negative (danger / 8).
+    /// Formula yoinked from Sirius
+    /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal static int AdjustKingDanger(int danger)
+    {
+        // The middlegame part of the packed score is a short
+        danger = Math.Min(danger, MaxKingDanger);
+
+        return (danger * (128 + Math.Max(danger, 0))) >> 10;
+    }
+
+    /// <summary>
+    /// Number of squares of our king ring attacked by the enemy and not protected by our pawns, knights, bishops or rooks
     /// </summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     internal static int WeakKingRingSquares(ref EvaluationContext evaluationContext, int kingSquare, int side, int oppositeSide)
@@ -976,7 +934,7 @@ public unsafe partial class Position
             & evaluationContext.AttacksBySide[oppositeSide]
             & (~protectedSquares);
 
-        return WeakKingRingSquarePenalty * weakSquares.CountBits();
+        return weakSquares.CountBits();
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -1032,56 +990,74 @@ public unsafe partial class Position
     {
         var occupancy = OccupancyBitboards[(int)Side.Both];
 
-        for (int pieceIndex = (int)Piece.P; pieceIndex <= (int)Piece.K; ++pieceIndex)
-        {
-            var board = PieceBitboards[pieceIndex];
-
-            ref var existingAttacks = ref evaluationContext.Attacks[pieceIndex];
-            while (board.NotEmpty())
-            {
-                board = board.WithoutLS1B(out var square);
-                existingAttacks |= MoveGenerator.PieceAttacks(pieceIndex, square, occupancy);
-            }
-
-            evaluationContext.AttacksBySide[(int)Side.White] |= existingAttacks;
-        }
-
-        for (int pieceIndex = (int)Piece.p; pieceIndex <= (int)Piece.k; ++pieceIndex)
-        {
-            var board = PieceBitboards[pieceIndex];
-
-            ref var existingAttacks = ref evaluationContext.Attacks[pieceIndex];
-            while (board.NotEmpty())
-            {
-                board = board.WithoutLS1B(out var square);
-                existingAttacks |= MoveGenerator.PieceAttacks(pieceIndex, square, occupancy);
-            }
-
-            evaluationContext.AttacksBySide[(int)Side.Black] |= existingAttacks;
-        }
+        evaluationContext.AttacksBySide[(int)Side.White] |= AttacksBySide(evaluationContext.Attacks, (int)Side.White, occupancy);
+        evaluationContext.AttacksBySide[(int)Side.Black] |= AttacksBySide(evaluationContext.Attacks, (int)Side.Black, occupancy);
     }
 
+    /// <summary>
+    /// <see cref="CalculateThreats(ref EvaluationContext)"/>, but only for the opposite side
+    /// </summary>
+    /// <returns>All the squares attacked by the opposite side</returns>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public Bitboard OppositeSideAttacks()
+    public Bitboard OppositeSideAttacks(ref EvaluationContext evaluationContext)
     {
-        Bitboard oppositeSideAttacks = 0;
+        var oppositeSide = Utils.OppositeSide((int)_side);
 
-        var occupancy = OccupancyBitboards[(int)Side.Both];
+        return evaluationContext.AttacksBySide[oppositeSide] = AttacksBySide(evaluationContext.Attacks, oppositeSide, OccupancyBitboards[(int)Side.Both]);
+    }
 
-        var oppositeSideOffset = Utils.PieceOffset(Utils.OppositeSide((int)_side));
+    /// <summary>
+    /// Populates <paramref name="attacks"/> by piece type of <paramref name="side"/>
+    /// and returns all the squares attacked by that side
+    /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private Bitboard AttacksBySide(Bitboard* attacks, int side, Bitboard occupancy)
+    {
+        var offset = Utils.PieceOffset(side);
 
-        for (int pieceIndex = (int)Piece.P + oppositeSideOffset; pieceIndex <= (int)Piece.K + oppositeSideOffset; ++pieceIndex)
+        var pawnAttacks = PieceBitboards[(int)Piece.P + offset].PawnAttacks((Side)side);
+        attacks[(int)Piece.P + offset] = pawnAttacks;
+
+        Bitboard knightAttacks = 0;
+        var knights = PieceBitboards[(int)Piece.N + offset];
+        while (knights.NotEmpty())
         {
-            var board = PieceBitboards[pieceIndex];
-
-            while (board.NotEmpty())
-            {
-                board = board.WithoutLS1B(out var square);
-                oppositeSideAttacks |= MoveGenerator.PieceAttacks(pieceIndex, square, occupancy);
-            }
+            knights = knights.WithoutLS1B(out var square);
+            knightAttacks |= Attacks.KnightAttacks[square];
         }
+        attacks[(int)Piece.N + offset] = knightAttacks;
 
-        return oppositeSideAttacks;
+        Bitboard bishopAttacks = 0;
+        var bishops = PieceBitboards[(int)Piece.B + offset];
+        while (bishops.NotEmpty())
+        {
+            bishops = bishops.WithoutLS1B(out var square);
+            bishopAttacks |= Attacks.BishopAttacks(square, occupancy);
+        }
+        attacks[(int)Piece.B + offset] = bishopAttacks;
+
+        Bitboard rookAttacks = 0;
+        var rooks = PieceBitboards[(int)Piece.R + offset];
+        while (rooks.NotEmpty())
+        {
+            rooks = rooks.WithoutLS1B(out var square);
+            rookAttacks |= Attacks.RookAttacks(square, occupancy);
+        }
+        attacks[(int)Piece.R + offset] = rookAttacks;
+
+        Bitboard queenAttacks = 0;
+        var queens = PieceBitboards[(int)Piece.Q + offset];
+        while (queens.NotEmpty())
+        {
+            queens = queens.WithoutLS1B(out var square);
+            queenAttacks |= Attacks.QueenAttacks(square, occupancy);
+        }
+        attacks[(int)Piece.Q + offset] = queenAttacks;
+
+        var kingAttacks = Attacks.KingAttacks[PieceBitboards[(int)Piece.K + offset].GetLS1BIndex()];
+        attacks[(int)Piece.K + offset] = kingAttacks;
+
+        return pawnAttacks | knightAttacks | bishopAttacks | rookAttacks | queenAttacks | kingAttacks;
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -1168,15 +1144,32 @@ public unsafe partial class Position
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal Bitboard SafeCheckSquares(ref EvaluationContext evaluationContext, int side, int oppositeSide)
+    {
+        var oppositeSideOffset = Utils.PieceOffset(oppositeSide);
+
+        var attacks = evaluationContext.Attacks;
+        var doubleAttacksBySide = evaluationContext.DoubleAttacksBySide;
+
+        var onlyAttackedByKingOrQueen = (attacks[(int)Piece.K + oppositeSideOffset] | attacks[(int)Piece.Q + oppositeSideOffset])
+            & ~doubleAttacksBySide[oppositeSide];
+
+        return (~OccupancyBitboards[side])
+            & ((~evaluationContext.AttacksBySide[oppositeSide])
+                | (onlyAttackedByKingOrQueen & doubleAttacksBySide[side]));
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private int Checks(ref EvaluationContext evaluationContext, int side, int oppositeSide)
     {
         int packedBonus = 0;
+        int danger = 0;
 
         var offset = Utils.PieceOffset(side);
         var occupancy = OccupancyBitboards[(int)Side.Both];
 
         var oppositeSideKingSquare = PieceBitboards[(int)Piece.k - offset].GetLS1BIndex();
-        var oppositeSideAttacks = evaluationContext.AttacksBySide[oppositeSide];
+        var safeSquares = SafeCheckSquares(ref evaluationContext, side, oppositeSide);
 
         var bishopAttacks = Attacks.BishopAttacks(oppositeSideKingSquare, occupancy);
         var rookAttacks = Attacks.RookAttacks(oppositeSideKingSquare, occupancy);
@@ -1185,21 +1178,27 @@ public unsafe partial class Position
 
         Debug.Assert((uint)oppositeSideKingSquare < BoardLength);
 
-        packedBonus += CheckBonus((int)Piece.N, attacks[(int)Piece.N + offset] & Attacks.KnightAttacks[oppositeSideKingSquare], oppositeSideAttacks);
-        packedBonus += CheckBonus((int)Piece.B, attacks[(int)Piece.B + offset] & bishopAttacks, oppositeSideAttacks);
-        packedBonus += CheckBonus((int)Piece.R, attacks[(int)Piece.R + offset] & rookAttacks, oppositeSideAttacks);
-        packedBonus += CheckBonus((int)Piece.Q, attacks[(int)Piece.Q + offset] & Attacks.QueenAttacks(rookAttacks, bishopAttacks), oppositeSideAttacks);
+        packedBonus += CheckBonus((int)Piece.N, attacks[(int)Piece.N + offset] & Attacks.KnightAttacks[oppositeSideKingSquare], safeSquares, ref danger);
+        packedBonus += CheckBonus((int)Piece.B, attacks[(int)Piece.B + offset] & bishopAttacks, safeSquares, ref danger);
+        packedBonus += CheckBonus((int)Piece.R, attacks[(int)Piece.R + offset] & rookAttacks, safeSquares, ref danger);
+        packedBonus += CheckBonus((int)Piece.Q, attacks[(int)Piece.Q + offset] & Attacks.QueenAttacks(rookAttacks, bishopAttacks), safeSquares, ref danger);
+
+        evaluationContext.IncreaseEnemyKingDanger(side, danger);
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        static int CheckBonus(int piece, Bitboard checks, Bitboard oppositeSideAttacks)
+        static int CheckBonus(int piece, Bitboard checks, Bitboard safeSquares, ref int danger)
         {
             var checksCount = checks.CountBits();
 
-            var unsafeChecksCount = (checks & oppositeSideAttacks).CountBits();
-            var safeChecksCount = checksCount - unsafeChecksCount;
+            var safeChecksCount = (checks & safeSquares).CountBits();
+            var unsafeChecksCount = checksCount - safeChecksCount;
 
             Debug.Assert((uint)piece < SafeCheckBonus.Length);
             Debug.Assert((uint)piece < UnsafeCheckBonus.Length);
+            Debug.Assert((uint)piece < KingDangerSafeCheck.Length);
+            Debug.Assert((uint)piece < KingDangerUnsafeCheck.Length);
+            danger += (EvaluationTablesPinned.KingDangerSafeCheck[piece] * safeChecksCount) + (EvaluationTablesPinned.KingDangerUnsafeCheck[piece] * unsafeChecksCount);
+
             return (EvaluationTablesPinned.SafeCheckBonus[piece] * safeChecksCount) + (EvaluationTablesPinned.UnsafeCheckBonus[piece] * unsafeChecksCount);
         }
 

@@ -142,6 +142,7 @@ public sealed partial class Engine
     /// </summary>
     /// <returns>Not null <see cref="SearchResult"/>, although made nullable in order to match online tb probing signature</returns>
     [SkipLocalsInit]
+    [MethodImpl(MethodImplOptions.NoInlining)]
     private unsafe SearchResult IDDFS(bool isPondering, CancellationToken cancellationToken)
     {
         // Cleanup
