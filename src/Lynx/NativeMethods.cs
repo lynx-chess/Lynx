@@ -21,4 +21,15 @@ internal static unsafe partial class NativeMethods
     [LibraryImport("libc", EntryPoint = "mmap", SetLastError = true)]
     [DefaultDllImportSearchPaths(DllImportSearchPath.SafeDirectories)]
     public static partial void* Mmap(void* addr, nuint length, int prot, int flags, int fd, nint offset);
+
+#if LYNX_MONO
+    // Mono's runtime library keeps CoreCLR's name, so that the host can load it
+    [LibraryImport("libcoreclr", EntryPoint = "mono_parse_default_optimizations", StringMarshalling = StringMarshalling.Utf8)]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.SafeDirectories)]
+    public static partial int MonoParseDefaultOptimizations(string optimizations);
+
+    [LibraryImport("libcoreclr", EntryPoint = "mono_set_defaults")]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.SafeDirectories)]
+    public static partial void MonoSetDefaults(int verboseLevel, uint optimizations);
+#endif
 }

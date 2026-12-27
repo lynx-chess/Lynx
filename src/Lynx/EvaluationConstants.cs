@@ -24,6 +24,8 @@ public static class EvaluationConstants
 
     public const int MaxPhase = 24;
 
+    public const int MaxKingDanger = 2048;
+
     /// <summary>
     /// 2 x (<see cref="Configuration.EngineSettings.MaxDepth"/> + <see cref="Constants.ArrayDepthMargin"/>) x <see cref="Constants.MaxNumberOfPseudolegalMovesInAPosition"/>
     /// </summary>
@@ -33,6 +35,12 @@ public static class EvaluationConstants
     public static readonly int[] HistoryMalus = new int[Configuration.EngineSettings.MaxDepth + Constants.ArrayDepthMargin];
 
     public static readonly Bitboard[] KingRing = new Bitboard[64];
+
+    /// <summary>
+    /// 2 x 8, side x king file
+    /// The four files closer to the king (a-d, c-f or e-h), and the five relative bottom ranks
+    /// </summary>
+    public static readonly Bitboard[] KingFlank = new Bitboard[2 * 8];
 
     public const int LMRScaleFactor = 100;
 
@@ -69,6 +77,21 @@ public static class EvaluationConstants
             {
                 KingRing[square] |= KingRing[square].ShiftDown();
             }
+        }
+
+        for (int kingFile = 0; kingFile < 8; ++kingFile)
+        {
+            var firstFile = kingFile switch
+            {
+                <= 2 => 0,
+                <= 4 => 2,
+                _ => 4
+            };
+
+            var files = Constants.LeftSide << firstFile;
+
+            KingFlank[((int)Side.White * 8) + kingFile] = files & Constants.Ranks1to5;
+            KingFlank[((int)Side.Black * 8) + kingFile] = files & Constants.Ranks4to8;
         }
     }
 
