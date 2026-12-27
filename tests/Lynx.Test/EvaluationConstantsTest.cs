@@ -268,6 +268,31 @@ public class EvaluationConstantsTest
         Assert.Greater(EmergencyMoveScore, -200);
     }
 
+    [TestCase(Side.White, 0, BoardSquare.a1, BoardSquare.d5)]
+    [TestCase(Side.White, 2, BoardSquare.a1, BoardSquare.d5)]
+    [TestCase(Side.White, 3, BoardSquare.c1, BoardSquare.f5)]
+    [TestCase(Side.White, 4, BoardSquare.c1, BoardSquare.f5)]
+    [TestCase(Side.White, 5, BoardSquare.e1, BoardSquare.h5)]
+    [TestCase(Side.White, 7, BoardSquare.e1, BoardSquare.h5)]
+    [TestCase(Side.Black, 0, BoardSquare.a4, BoardSquare.d8)]
+    [TestCase(Side.Black, 2, BoardSquare.a4, BoardSquare.d8)]
+    [TestCase(Side.Black, 3, BoardSquare.c4, BoardSquare.f8)]
+    [TestCase(Side.Black, 4, BoardSquare.c4, BoardSquare.f8)]
+    [TestCase(Side.Black, 5, BoardSquare.e4, BoardSquare.h8)]
+    [TestCase(Side.Black, 7, BoardSquare.e4, BoardSquare.h8)]
+    public void KingFlankTest(Side side, int kingFile, BoardSquare bottomLeftCorner, BoardSquare topRightCorner)
+    {
+        for (int square = 0; square < 64; ++square)
+        {
+            var isInFlank = Constants.File(square) >= Constants.File((int)bottomLeftCorner)
+                && Constants.File(square) <= Constants.File((int)topRightCorner)
+                && Constants.Rank(square) >= Constants.Rank((int)bottomLeftCorner)
+                && Constants.Rank(square) <= Constants.Rank((int)topRightCorner);
+
+            Assert.AreEqual(isInFlank, KingFlank[((int)side * 8) + kingFile].GetBit(square), $"Square {square}");
+        }
+    }
+
     /// <summary>
     /// If this fails after a change, pawn eval calculations should be revisited, because phase isn't being added there
     /// </summary>

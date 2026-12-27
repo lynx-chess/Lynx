@@ -888,6 +888,15 @@ public unsafe partial class Position
 
         danger += KingDangerWeakRingSquare * WeakKingRingSquares(ref evaluationContext, kingSquare, side, oppositeSide);
 
+        Debug.Assert((uint)((side * 8) + Constants.File(kingSquare)) < KingFlank.Length);
+
+        var flank = EvaluationTablesPinned.KingFlank[(side * 8) + Constants.File(kingSquare)];
+
+        danger += (KingDangerFlankAttack * (flank & evaluationContext.AttacksBySide[oppositeSide]).CountBits())
+            + (KingDangerFlankDoubleAttack * (flank & evaluationContext.DoubleAttacksBySide[oppositeSide]).CountBits())
+            + (KingDangerFlankDefense * (flank & evaluationContext.AttacksBySide[side]).CountBits())
+            + (KingDangerFlankDoubleDefense * (flank & evaluationContext.DoubleAttacksBySide[side]).CountBits());
+
         if (PieceBitboards[(int)Piece.Q + Utils.PieceOffset(oppositeSide)].Empty())
         {
             danger += KingDangerNoQueen;
