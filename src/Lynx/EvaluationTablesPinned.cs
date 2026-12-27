@@ -48,6 +48,7 @@ public static unsafe class EvaluationTablesPinned
     public static readonly int* UndefendedThreatsBonus = FlattenToPinnedArray(UndefendedThreatsBonusByPiece, stride: 8);
 
     public static readonly ulong* KingRing = CopyToPinnedArray(EvaluationConstants.KingRing);
+    public static readonly ulong* KingFlank = CopyToPinnedArray(EvaluationConstants.KingFlank);
 
     public static readonly ulong* WhitePassedPawnMasks = CopyToPinnedArray(Masks.WhitePassedPawnMasks);
     public static readonly ulong* BlackPassedPawnMasks = CopyToPinnedArray(Masks.BlackPassedPawnMasks);
