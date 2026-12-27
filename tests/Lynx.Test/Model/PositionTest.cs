@@ -756,20 +756,20 @@ public unsafe class PositionTest
         Assert.AreEqual(blackCount, Position.WeakKingRingSquares(ref evaluationContext, position.BlackKingSquare, (int)Side.Black, (int)Side.White));
     }
 
-    [TestCase("7k/8/8/8/8/8/8/K6Q w - - 0 1", BoardSquare.h5, true, Description = "Not attacked")]
-    [TestCase("k6q/8/8/8/8/8/8/7K b - - 0 1", BoardSquare.h4, true, Description = "Previous one mirrored")]
-    [TestCase("7k/8/8/8/8/8/8/K6Q w - - 0 1", BoardSquare.a1, false, Description = "Occupied by our king")]
-    [TestCase("k6q/8/8/8/8/8/8/7K b - - 0 1", BoardSquare.a8, false, Description = "Previous one mirrored")]
-    [TestCase("7k/8/8/8/8/8/8/K6Q w - - 0 1", BoardSquare.h7, false, Description = "Attacked by the king, not supported")]
-    [TestCase("k6q/8/8/8/8/8/8/7K b - - 0 1", BoardSquare.h2, false, Description = "Previous one mirrored")]
-    [TestCase("7k/8/8/8/8/3B4/8/K6Q w - - 0 1", BoardSquare.h7, true, Description = "Attacked by the king, supported by the bishop")]
-    [TestCase("k6q/8/3b4/8/8/8/8/7K b - - 0 1", BoardSquare.h2, true, Description = "Previous one mirrored")]
-    [TestCase("6qk/8/8/8/8/3B4/8/K6Q w - - 0 1", BoardSquare.h7, false, Description = "Attacked by both king and queen, supported by the bishop")]
-    [TestCase("k6q/8/3b4/8/8/8/8/6QK b - - 0 1", BoardSquare.h2, false, Description = "Previous one mirrored")]
-    [TestCase("7k/8/8/8/q7/8/5B2/1K5Q w - - 0 1", BoardSquare.h4, true, Description = "Attacked by the queen, supported by the bishop")]
-    [TestCase("1k5q/5b2/8/Q7/8/8/8/7K b - - 0 1", BoardSquare.h5, true, Description = "Previous one mirrored")]
-    [TestCase("7k/8/8/8/r7/8/5B2/1K5Q w - - 0 1", BoardSquare.h4, false, Description = "Attacked by a rook, supported by the bishop")]
-    [TestCase("1k5q/5b2/8/R7/8/8/8/7K b - - 0 1", BoardSquare.h5, false, Description = "Previous one mirrored")]
+    [TestCase("7k/Q7/8/8/8/8/8/K7 w - - 0 1", BoardSquare.a8, true, Description = "Not attacked")]
+    [TestCase("k7/8/8/8/8/8/q7/7K b - - 0 1", BoardSquare.a1, true, Description = "Previous one mirrored")]
+    [TestCase("7k/Q7/8/8/8/8/8/K7 w - - 0 1", BoardSquare.a1, false, Description = "Occupied by our king")]
+    [TestCase("k7/8/8/8/8/8/q7/7K b - - 0 1", BoardSquare.a8, false, Description = "Previous one mirrored")]
+    [TestCase("7k/Q7/8/8/8/8/8/K7 w - - 0 1", BoardSquare.h7, false, Description = "Attacked by the king, not supported")]
+    [TestCase("k7/8/8/8/8/8/q7/7K b - - 0 1", BoardSquare.h2, false, Description = "Previous one mirrored")]
+    [TestCase("7k/Q7/8/8/8/3B4/8/K7 w - - 0 1", BoardSquare.h7, true, Description = "Attacked by the king, supported by the bishop")]
+    [TestCase("k7/8/3b4/8/8/8/q7/7K b - - 0 1", BoardSquare.h2, true, Description = "Previous one mirrored")]
+    [TestCase("6qk/Q7/8/8/8/3B4/8/K7 w - - 0 1", BoardSquare.h7, false, Description = "Attacked by both king and queen, supported by the bishop")]
+    [TestCase("k7/8/3b4/8/8/8/q7/6QK b - - 0 1", BoardSquare.h2, false, Description = "Previous one mirrored")]
+    [TestCase("7k/4Q3/8/8/q7/8/5B2/1K6 w - - 0 1", BoardSquare.h4, true, Description = "Attacked by the queen, supported by the bishop")]
+    [TestCase("1k6/5b2/8/Q7/8/8/4q3/7K b - - 0 1", BoardSquare.h5, true, Description = "Previous one mirrored")]
+    [TestCase("7k/4Q3/8/8/r7/8/5B2/1K6 w - - 0 1", BoardSquare.h4, false, Description = "Attacked by a rook, supported by the bishop")]
+    [TestCase("1k6/5b2/8/R7/8/8/4q3/7K b - - 0 1", BoardSquare.h5, false, Description = "Previous one mirrored")]
     public void StaticEvaluation_SafeCheckSquares(string fen, BoardSquare square, bool isSafe)
     {
         var position = new Position(fen);
