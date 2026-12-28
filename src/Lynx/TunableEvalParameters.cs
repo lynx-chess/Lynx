@@ -6043,10 +6043,15 @@ public static class EvaluationParams
 	/// </summary>
 	public const int BishopInUnblockedLongDiagonalBonus = 720912;
 
-	/// <summary>
-	/// <see cref="Utils.Pack(-63, -42)"/>
-	/// </summary>
-	public const int PieceAttackedByPawnPenalty = -2752575;
+    /// <summary>
+    /// <see cref="Utils.Pack(6, 1)"/>
+    /// </summary>
+    public const int RestrictedSquaresBonus = 65542;
+
+    /// <summary>
+    /// <see cref="Utils.Pack(-63, -42)"/>
+    /// </summary>
+    public const int PieceAttackedByPawnPenalty = -2752575;
 
 	/// <summary>
 	/// <see cref="Utils.Pack(-4, -4)"/>

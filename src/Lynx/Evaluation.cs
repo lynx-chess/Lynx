@@ -175,6 +175,10 @@ public unsafe partial class Position
             * ((blackPawnAttacks & OccupancyBitboards[(int)Side.White] /* & (~whitePawns) */).CountBits()
                 - (whitePawnAttacks & OccupancyBitboards[(int)Side.Black] /* & (~blackPawns) */).CountBits());
 
+        // Restricted squares
+        packedScore += RestrictedSquares(ref evaluationContext, (int)Side.White, (int)Side.Black)
+            - RestrictedSquares(ref evaluationContext, (int)Side.Black, (int)Side.White);
+
         // Threats
         packedScore += Threats(ref evaluationContext, side: Side.White, oppositeSide: (int)Side.Black)
             - Threats(ref evaluationContext, side: Side.Black, oppositeSide: (int)Side.White);
@@ -988,6 +992,8 @@ public unsafe partial class Position
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public void CalculateThreats(ref EvaluationContext evaluationContext)
     {
+        // TODO: populate evaluationContext.DoubleAttacksBySide if ever needed
+
         var occupancy = OccupancyBitboards[(int)Side.Both];
 
         evaluationContext.AttacksBySide[(int)Side.White] |= AttacksBySide(evaluationContext.Attacks, (int)Side.White, occupancy);
@@ -1058,6 +1064,24 @@ public unsafe partial class Position
         attacks[(int)Piece.K + offset] = kingAttacks;
 
         return pawnAttacks | knightAttacks | bishopAttacks | rookAttacks | queenAttacks | kingAttacks;
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal static int RestrictedSquares(ref EvaluationContext evaluationContext, int side, int oppositeSide)
+    {
+        var oppositeSidePawnAttacks = evaluationContext.Attacks[(int)Piece.P + Utils.PieceOffset(oppositeSide)];
+        var attacksBySide = evaluationContext.AttacksBySide;
+        var doubleAttacksBySide = evaluationContext.DoubleAttacksBySide;
+
+        var stronglyProtectedSquares = oppositeSidePawnAttacks
+            | (doubleAttacksBySide[oppositeSide]
+                & (~doubleAttacksBySide[side]));
+
+        var restrictedSquares = attacksBySide[side]
+            & attacksBySide[oppositeSide]
+            & (~stronglyProtectedSquares);
+
+        return RestrictedSquaresBonus * restrictedSquares.CountBits();
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
