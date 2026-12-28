@@ -64,7 +64,7 @@ public unsafe class PieceAtSquare_Benchmark : BaseBenchmark
         {
             ulong bb = position.PieceBitboards[i];
 
-            while (bb == default)
+            while (bb.NotEmpty())
             {
                 var square = bb.GetLS1BIndex();
                 bb.ResetLS1B();
@@ -90,7 +90,7 @@ public unsafe class PieceAtSquare_Benchmark : BaseBenchmark
             ulong bb3 = position.PieceBitboards[i + 2];
             ulong bb4 = position.PieceBitboards[i + 3];
 
-            while (bb1 == default)
+            while (bb1.NotEmpty())
             {
                 var square = bb1.GetLS1BIndex();
                 bb1.ResetLS1B();
@@ -98,7 +98,7 @@ public unsafe class PieceAtSquare_Benchmark : BaseBenchmark
                 result = result + PieceAt_KnowingColor(position, square);
             }
 
-            while (bb2 == default)
+            while (bb2.NotEmpty())
             {
                 var square = bb2.GetLS1BIndex();
                 bb2.ResetLS1B();
@@ -106,7 +106,7 @@ public unsafe class PieceAtSquare_Benchmark : BaseBenchmark
                 result = result + PieceAt_KnowingColor(position, square);
             }
 
-            while (bb3 == default)
+            while (bb3.NotEmpty())
             {
                 var square = bb3.GetLS1BIndex();
                 bb3.ResetLS1B();
@@ -114,7 +114,7 @@ public unsafe class PieceAtSquare_Benchmark : BaseBenchmark
                 result = result + PieceAt_KnowingColor(position, square);
             }
 
-            while (bb4 == default)
+            while (bb4.NotEmpty())
             {
                 var square = bb4.GetLS1BIndex();
                 bb4.ResetLS1B();
@@ -137,7 +137,7 @@ public unsafe class PieceAtSquare_Benchmark : BaseBenchmark
         {
             ulong bb = position.PieceBitboards[i];
 
-            while (bb == default)
+            while (bb.NotEmpty())
             {
                 var square = bb.GetLS1BIndex();
                 bb.ResetLS1B();
@@ -163,7 +163,7 @@ public unsafe class PieceAtSquare_Benchmark : BaseBenchmark
             ulong bb3 = position.PieceBitboards[i + 2];
             ulong bb4 = position.PieceBitboards[i + 3];
 
-            while (bb1 == default)
+            while (bb1.NotEmpty())
             {
                 var square = bb1.GetLS1BIndex();
                 bb1.ResetLS1B();
@@ -171,7 +171,7 @@ public unsafe class PieceAtSquare_Benchmark : BaseBenchmark
                 result = result + PieceAt(position, square);
             }
 
-            while (bb2 == default)
+            while (bb2.NotEmpty())
             {
                 var square = bb2.GetLS1BIndex();
                 bb2.ResetLS1B();
@@ -179,7 +179,7 @@ public unsafe class PieceAtSquare_Benchmark : BaseBenchmark
                 result = result + PieceAt(position, square);
             }
 
-            while (bb3 == default)
+            while (bb3.NotEmpty())
             {
                 var square = bb3.GetLS1BIndex();
                 bb3.ResetLS1B();
@@ -187,7 +187,7 @@ public unsafe class PieceAtSquare_Benchmark : BaseBenchmark
                 result = result + PieceAt(position, square);
             }
 
-            while (bb4 == default)
+            while (bb4.NotEmpty())
             {
                 var square = bb4.GetLS1BIndex();
                 bb4.ResetLS1B();

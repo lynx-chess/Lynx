@@ -137,9 +137,12 @@ public unsafe class OppositeSideAttacksCalculation_Benchmark : BaseBenchmark
 
         Span<Move> movePool = stackalloc Move[Constants.MaxNumberOfPseudolegalMovesInAPosition];
 
+        Span<Bitboard> buffer = stackalloc Bitboard[EvaluationContext.RequiredBufferSize];
+        var evaluationContext = new EvaluationContext(buffer);
+
         foreach (var position in Data)
         {
-            var oppositeSideAttacks = position.OppositeSideAttacks();
+            var oppositeSideAttacks = position.OppositeSideAttacks(ref evaluationContext);
             result += MoveGenerator.GenerateAllMoves(position, movePool, oppositeSideAttacks).Length;
         }
 
@@ -151,12 +154,12 @@ public unsafe class OppositeSideAttacksCalculation_Benchmark : BaseBenchmark
     {
         var result = 0;
 
-        Span<Move> movePool = stackalloc Move[Constants.MaxNumberOfPseudolegalMovesInAPosition];
+        Move* movePool = stackalloc Move[Constants.MaxNumberOfPseudolegalMovesInAPosition];
 
         foreach (var position in Data)
         {
             const Bitboard oppositeSideAttacks = 0UL;
-            result += MoveGenerator.GenerateAllCaptures(position, movePool, oppositeSideAttacks).Length;
+            result += MoveGenerator.GenerateAllCaptures(position, movePool, Constants.MaxNumberOfPseudolegalMovesInAPosition, oppositeSideAttacks);
         }
 
         return result;
@@ -167,7 +170,7 @@ public unsafe class OppositeSideAttacksCalculation_Benchmark : BaseBenchmark
     {
         var result = 0;
 
-        Span<Move> movePool = stackalloc Move[Constants.MaxNumberOfPseudolegalMovesInAPosition];
+        Move* movePool = stackalloc Move[Constants.MaxNumberOfPseudolegalMovesInAPosition];
         Span<Bitboard> buffer = stackalloc Bitboard[EvaluationContext.RequiredBufferSize];
         var evaluationContext = new EvaluationContext(buffer);
 
@@ -176,7 +179,7 @@ public unsafe class OppositeSideAttacksCalculation_Benchmark : BaseBenchmark
             position.CalculateThreats(ref evaluationContext);
             var oppositeSideAttacks = evaluationContext.AttacksBySide[Utils.OppositeSide((int)position.Side)];
 
-            result += MoveGenerator.GenerateAllCaptures(position, movePool, oppositeSideAttacks).Length;
+            result += MoveGenerator.GenerateAllCaptures(position, movePool, Constants.MaxNumberOfPseudolegalMovesInAPosition, oppositeSideAttacks);
         }
 
         return result;
@@ -187,12 +190,15 @@ public unsafe class OppositeSideAttacksCalculation_Benchmark : BaseBenchmark
     {
         var result = 0;
 
-        Span<Move> movePool = stackalloc Move[Constants.MaxNumberOfPseudolegalMovesInAPosition];
+        Move* movePool = stackalloc Move[Constants.MaxNumberOfPseudolegalMovesInAPosition];
+
+        Span<Bitboard> buffer = stackalloc Bitboard[EvaluationContext.RequiredBufferSize];
+        var evaluationContext = new EvaluationContext(buffer);
 
         foreach (var position in Data)
         {
-            var oppositeSideAttacks = position.OppositeSideAttacks();
-            result += MoveGenerator.GenerateAllCaptures(position, movePool, oppositeSideAttacks).Length;
+            var oppositeSideAttacks = position.OppositeSideAttacks(ref evaluationContext);
+            result += MoveGenerator.GenerateAllCaptures(position, movePool, Constants.MaxNumberOfPseudolegalMovesInAPosition, oppositeSideAttacks);
         }
 
         return result;
@@ -237,9 +243,12 @@ public unsafe class OppositeSideAttacksCalculation_Benchmark : BaseBenchmark
     {
         var result = 0;
 
+        Span<Bitboard> buffer = stackalloc Bitboard[EvaluationContext.RequiredBufferSize];
+        var evaluationContext = new EvaluationContext(buffer);
+
         foreach (var position in Data)
         {
-            var oppositeSideAttacks = position.OppositeSideAttacks();
+            var oppositeSideAttacks = position.OppositeSideAttacks(ref evaluationContext);
             result += MoveGenerator.CanGenerateAtLeastAValidMove(position, oppositeSideAttacks) ? 1 : 0;
         }
 

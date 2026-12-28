@@ -133,8 +133,17 @@ public unsafe partial class Position : IDisposable
         get => PieceBitboards[(int)Piece.K] | PieceBitboards[(int)Piece.k];
     }
 
-    public int WhiteKingSquare => PieceBitboards[(int)Piece.K].GetLS1BIndex();
-    public int BlackKingSquare => PieceBitboards[(int)Piece.k].GetLS1BIndex();
+    public int WhiteKingSquare
+    {
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        get => PieceBitboards[(int)Piece.K].GetLS1BIndex();
+    }
+
+    public int BlackKingSquare
+    {
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        get => PieceBitboards[(int)Piece.k].GetLS1BIndex();
+    }
 
     public int InitialKingSquare(int side) =>
         side == (int)Side.White
@@ -180,6 +189,34 @@ public unsafe partial class Position : IDisposable
         : this()
     {
         ResetTo(position);
+    }
+
+    /// <summary>
+    /// Approximation of <see cref="UniqueIdentifier"/> after <paramref name="move"/> is made.
+    /// Exact other than for castling moves, changes in castling rights, double pawn pushes and en passant.
+    /// Inspired by Lizard
+    /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public ulong NextUniqueIdentifier(Move move)
+    {
+        var piece = move.Piece();
+        var promotedPiece = move.PromotedPiece();
+        var newPiece = promotedPiece != default ? promotedPiece : piece;
+        var targetSquare = move.TargetSquare();
+        var capturedPiece = move.CapturedPiece();
+
+        var key = _uniqueIdentifier
+            ^ ZobristTable.SideHash()
+            ^ ZobristTable.PieceHash(move.SourceSquare(), piece)
+            ^ ZobristTable.PieceHash(targetSquare, newPiece)
+            ^ ZobristTable.EnPassantHash((int)_enPassant);
+
+        if (capturedPiece != (int)Piece.None)
+        {
+            key ^= ZobristTable.PieceHash(targetSquare, capturedPiece);
+        }
+
+        return key;
     }
 
     public ParseFENResult PopulateFrom(ReadOnlySpan<char> fen)
@@ -402,7 +439,11 @@ public unsafe partial class Position : IDisposable
 
     #region Move making
 
+#if LYNX_MONO
+    [MethodImpl(MethodImplOptions.NoInlining)]
+#else
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
+#endif
     public GameState MakeMove(Move move)
     {
         Debug.Assert(ZobristTable.PositionHash(this) == _uniqueIdentifier);

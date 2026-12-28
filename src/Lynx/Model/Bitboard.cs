@@ -1,4 +1,6 @@
-﻿using System.Numerics;
+﻿#if !LYNX_MONO
+using System.Numerics;
+#endif
 using System.Runtime.CompilerServices;
 
 #pragma warning disable S4136
@@ -165,6 +167,30 @@ public static class BitboardExtensions
             : board.ShiftDownRightAndLeft();
     }
 
+    /// <summary>
+    /// Sets all the squares above the ones in <paramref name="board"/>
+    /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static Bitboard FillUp(this Bitboard board)
+    {
+        board |= board >> 8;
+        board |= board >> 16;
+
+        return board | (board >> 32);
+    }
+
+    /// <summary>
+    /// Sets all the squares below the ones in <paramref name="board"/>
+    /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static Bitboard FillDown(this Bitboard board)
+    {
+        board |= board << 8;
+        board |= board << 16;
+
+        return board | (board << 32);
+    }
+
     #region Static methods
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -183,7 +209,13 @@ public static class BitboardExtensions
     {
         Utils.Assert(board.NotEmpty());
 
+#if !LYNX_MONO
         return BitOperations.TrailingZeroCount(board);
+#else
+        // Mono has no TrailingZeroCount intrinsic on ppc64/s390x, and its software fallback calls a De Bruijn lookup table getter that Mono doesn't inline
+        // Invoking CountBits is significantly faster than that (#2943)
+        return CountBits(~board & (board - 1));
+#endif
     }
 
     /// <summary>
@@ -196,7 +228,13 @@ public static class BitboardExtensions
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static Bitboard WithoutLS1B(this Bitboard board, out int index)
     {
+#if !LYNX_MONO
         index = BitOperations.TrailingZeroCount(board);
+#else
+        // Mono has no TrailingZeroCount intrinsic on ppc64/s390x, and its software fallback calls a De Bruijn lookup table getter that Mono doesn't inline
+        // Invoking CountBits is significantly faster than that (#2943)
+        index = CountBits(~board & (board - 1));
+#endif
 
         return board & (board - 1);
     }
@@ -223,7 +261,24 @@ public static class BitboardExtensions
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static int CountBits(this Bitboard board)
     {
+#if !LYNX_MONO
         return BitOperations.PopCount(board);
+#else
+        // Ideally this would be guarded with Popcnt/AdvSimd !IsSupported checks, in case LYNX_MONO is ever used for x64 ir arn64 architectures
+        // But in that case Mono still imports the dead branch, affecting the performance there
+
+        // SWAR popcount implementation, see https://www.playingwithpointers.com/blog/swar.html
+
+        const Bitboard k1 = 0x5555555555555555UL;   // 01010101...
+        const Bitboard k2 = 0x3333333333333333UL;   // 00110011...
+        const Bitboard k4 = 0x0F0F0F0F0F0F0F0FUL;   // 00001111...
+        const Bitboard k8 = 0x0101010101010101UL;   // 0000000011111111...
+
+        board -= (board >> 1) & k1;
+        board = (board & k2) + ((board >> 2) & k2);
+
+        return (int)((((board + (board >> 4)) & k4) * k8) >> 56);
+#endif
     }
 
     /// <summary>

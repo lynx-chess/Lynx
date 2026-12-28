@@ -52,7 +52,17 @@ public unsafe readonly struct TranspositionTable
         {
             try
             {
-                _nativeMemoryPointer = (byte*)NativeMemory.AlignedAlloc(Alignment + totalSizeBytes, Alignment);
+                if (OperatingSystem.IsLinux() && totalSizeBytes >= HugePages.Size)
+                {
+                    _nativeMemoryPointer = (byte*)NativeMemory.AlignedAlloc(Alignment + totalSizeBytes, HugePages.Size);
+
+                    HugePages.AdviseHugePages(_nativeMemoryPointer, Alignment + totalSizeBytes);
+                }
+                else
+                {
+                    _nativeMemoryPointer = (byte*)NativeMemory.AlignedAlloc(Alignment + totalSizeBytes, Alignment);
+                }
+
                 _age = (int*)_nativeMemoryPointer;
                 _buckets = (TranspositionTableBucket*)(_nativeMemoryPointer + Alignment);
 
@@ -267,11 +277,11 @@ public unsafe readonly struct TranspositionTable
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public void PrefetchTTEntry(Position position, int halfMovesWithoutCaptureOrPawnMove)
+    public void PrefetchTTEntry(ulong positionUniqueIdentifier, int halfMovesWithoutCaptureOrPawnMove)
     {
         if (Sse.IsSupported)
         {
-            var index = CalculateTTIndex(position.UniqueIdentifier, halfMovesWithoutCaptureOrPawnMove);
+            var index = CalculateTTIndex(positionUniqueIdentifier, halfMovesWithoutCaptureOrPawnMove);
 
             Sse.Prefetch0(_buckets + index);
         }
@@ -299,7 +309,7 @@ public unsafe readonly struct TranspositionTable
     private TranspositionTableElement* GetBucket(Position position, int halfMovesWithoutCaptureOrPawnMove)
     {
         var ttIndex = CalculateTTIndex(position.UniqueIdentifier, halfMovesWithoutCaptureOrPawnMove);
-        return (TranspositionTableElement*)&_buckets[(nint)ttIndex];
+        return (TranspositionTableElement*)(_buckets + ttIndex);
     }
 
     /// <summary>
@@ -348,7 +358,7 @@ public unsafe readonly struct TranspositionTable
 
         for (int i = 0; i < 1_000; ++i)
         {
-            var bucket = (TranspositionTableElement*)&_buckets[i];
+            var bucket = (TranspositionTableElement*)(_buckets + i);
 
             for (int j = 0; j < Constants.TranspositionTableEntriesPerBucket; ++j)
             {
@@ -395,7 +405,7 @@ public unsafe readonly struct TranspositionTable
 
         for (nuint i = 0; i < Length; ++i)
         {
-            var bucket = (TranspositionTableElement*)&_buckets[i];
+            var bucket = (TranspositionTableElement*)(_buckets + i);
 
             for (int j = 0; j < Constants.TranspositionTableEntriesPerBucket; ++j)
             {
@@ -414,7 +424,7 @@ public unsafe readonly struct TranspositionTable
     {
         Debug.Assert((uint)entryIndex < Constants.TranspositionTableEntriesPerBucket);
 
-        return (TranspositionTableElement*)&_buckets[bucketIndex] + entryIndex;
+        return (TranspositionTableElement*)(_buckets + bucketIndex) + entryIndex;
     }
 
     [Conditional("DEBUG")]
@@ -431,7 +441,7 @@ public unsafe readonly struct TranspositionTable
         Console.WriteLine("Transposition table content:");
         for (nuint i = 0; i < Length; ++i)
         {
-            var bucket = (TranspositionTableElement*)&_buckets[i];
+            var bucket = (TranspositionTableElement*)(_buckets + i);
 
             for (int j = 0; j < Constants.TranspositionTableEntriesPerBucket; ++j)
             {

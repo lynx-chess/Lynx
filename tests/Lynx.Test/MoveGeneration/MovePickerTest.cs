@@ -74,17 +74,20 @@ public unsafe class MovePickerTest : BaseTest
         var isInCheck = position.IsInCheck();
         var oppositeSideAttacks = GetOppositeSideAttacks(position);
 
-        Span<Move> movePool = stackalloc Move[Constants.MaxNumberOfPseudolegalMovesInAPosition];
-        var captures = MoveGenerator.GenerateAllCaptures(position, movePool, oppositeSideAttacks).ToArray();
+        var captures = GenerateAllCaptures(position, oppositeSideAttacks);
         var allMoves = GenerateAllMoves(position, oppositeSideAttacks);
 
-        Span<Move> moves = stackalloc Move[Constants.MaxNumberOfPseudolegalMovesInAPosition];
-        Span<int> moveScores = stackalloc int[Constants.MaxNumberOfPseudolegalMovesInAPosition];
+        Move* moves = stackalloc Move[Constants.MaxNumberOfPseudolegalMovesInAPosition];
+        int* moveScores = stackalloc int[Constants.MaxNumberOfPseudolegalMovesInAPosition];
 
-        var movePicker = new MovePicker(engine, position, ttMove: 0, oppositeSideAttacks, ply: 0, moves, moveScores, isInCheck: isInCheck, capturesOnly: !isInCheck);
+        // No attacks by piece: they only change the order of the moves
+        Span<Bitboard> buffer = stackalloc Bitboard[EvaluationContext.RequiredBufferSize];
+        var emptyEvaluationContext = new EvaluationContext(buffer);
+
+        var movePicker = new MovePicker(position, ttMove: 0, oppositeSideAttacks, emptyEvaluationContext.Attacks, ply: 0, moves, moveScores, Constants.MaxNumberOfPseudolegalMovesInAPosition, isInCheck: isInCheck, capturesOnly: !isInCheck);
 
         var returned = new List<Move>();
-        while (movePicker.TryGetNext(out var move, out _))
+        while (movePicker.TryGetNext(engine, position, out var move, out _))
         {
             returned.Add(move);
         }
@@ -119,8 +122,7 @@ public unsafe class MovePickerTest : BaseTest
         var position = engine.Game.CurrentPosition;
         var oppositeSideAttacks = GetOppositeSideAttacks(position);
 
-        Span<Move> movePool = stackalloc Move[Constants.MaxNumberOfPseudolegalMovesInAPosition];
-        var captures = MoveGenerator.GenerateAllCaptures(position, movePool, oppositeSideAttacks).ToArray();
+        var captures = GenerateAllCaptures(position, oppositeSideAttacks);
         var allMoves = GenerateAllMoves(position, oppositeSideAttacks);
 
         // No TT move, and every pseudo-legal move as TT move (including quiets, which must be ignored)
@@ -333,6 +335,14 @@ public unsafe class MovePickerTest : BaseTest
         return MoveGenerator.GenerateAllMoves(position, movePool, oppositeSideAttacks).ToArray();
     }
 
+    private static Move[] GenerateAllCaptures(Position position, Bitboard oppositeSideAttacks)
+    {
+        Move* movePool = stackalloc Move[Constants.MaxNumberOfPseudolegalMovesInAPosition];
+        var count = MoveGenerator.GenerateAllCaptures(position, movePool, Constants.MaxNumberOfPseudolegalMovesInAPosition, oppositeSideAttacks);
+
+        return new Span<Move>(movePool, count).ToArray();
+    }
+
     internal static bool IsLegal(Position position, Move move)
     {
         var gameState = position.MakeMove(move);
@@ -360,7 +370,7 @@ public unsafe class MovePickerTest : BaseTest
     private static List<(Move Move, int Score)> SortAlreadyGeneratedMoves(Engine engine, Position position, Move[] generatedMoves, ShortMove ttMove)
     {
         var moves = generatedMoves.ToArray();
-        var scores = moves.Select(move => engine.ScoreMoveQSearch(position, move, ttMove)).ToArray();
+        var scores = moves.Select(move => engine.ScoreNoisyMove(position, move, ttMove)).ToArray();
 
         var result = new List<(Move, int)>(moves.Length);
 
@@ -384,16 +394,22 @@ public unsafe class MovePickerTest : BaseTest
         return result;
     }
 
+    /// <summary>
+    /// No attacks by piece are provided, so quiet moves have the same score as in <see cref="Engine.ScoreMove"/>, without <see cref="LesserAttackers"/>
+    /// </summary>
     internal static List<(Move Move, int Score)> GetAllMovesFromMovePicker(Engine engine, Position position, Bitboard oppositeSideAttacks, ShortMove ttMove, int ply, bool isInCheck, bool capturesOnly)
     {
-        Span<Move> moves = stackalloc Move[Constants.MaxNumberOfPseudolegalMovesInAPosition];
-        Span<int> moveScores = stackalloc int[Constants.MaxNumberOfPseudolegalMovesInAPosition];
+        Move* moves = stackalloc Move[Constants.MaxNumberOfPseudolegalMovesInAPosition];
+        int* moveScores = stackalloc int[Constants.MaxNumberOfPseudolegalMovesInAPosition];
 
-        var movePicker = new MovePicker(engine, position, ttMove, oppositeSideAttacks, ply, moves, moveScores, isInCheck: isInCheck, capturesOnly: capturesOnly);
+        Span<Bitboard> buffer = stackalloc Bitboard[EvaluationContext.RequiredBufferSize];
+        var emptyEvaluationContext = new EvaluationContext(buffer);
+
+        var movePicker = new MovePicker(position, ttMove, oppositeSideAttacks, emptyEvaluationContext.Attacks, ply, moves, moveScores, Constants.MaxNumberOfPseudolegalMovesInAPosition, isInCheck: isInCheck, capturesOnly: capturesOnly);
 
         var result = new List<(Move, int)>();
 
-        while (movePicker.TryGetNext(out var move, out var score))
+        while (movePicker.TryGetNext(engine, position, out var move, out var score))
         {
             result.Add((move, score));
         }

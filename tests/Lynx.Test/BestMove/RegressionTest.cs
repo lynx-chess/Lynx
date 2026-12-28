@@ -200,7 +200,7 @@ public class RegressionTest : BaseTest
         engine.AdjustPosition(positionCommand);
 
         var bestMove = engine.BestMove(new GoCommand($"go depth {Engine.DefaultMaxDepth}"));
-        Assert.NotZero(bestMove.Score);
+        Assert.AreNotEqual(EvaluationConstants.DrawScore, bestMove.Score);
 
         //engine.AdjustPosition(positionCommand);
         //bestMove = engine.BestMove(new GoCommand($"go depth {Configuration.EngineSettings.DepthWhenLessThanMinMoveTime}"));
@@ -448,13 +448,15 @@ public class RegressionTest : BaseTest
     }
 
     [Test]
+    [Explicit]
+    [Category(Categories.LongRunning)]
     public void HighSeldepthAtDepth2_FixedDepth()
     {
         var engine = GetEngine();
 
         engine.AdjustPosition("position fen 8/4kpN1/8/4p1PK/1b2P3/5P2/8/8 b - - 60 109");
-        var result = engine.BestMove(new("go wtime 6000 btime 6000 winc 3000 binc 3000"));
-        Assert.Less(result.DepthReached, 5 * result.Depth, $"depth {result.Depth}, seldepth {result.DepthReached}");
+        var result = engine.BestMove(new("go depth 25"));
+        Assert.Less(result.DepthReached, 3 * result.Depth, $"depth {result.Depth}, seldepth {result.DepthReached}");
 
         // It used to happen at the second repetition, info depth 2 seldepth 127
         engine.AdjustPosition("position fen 8/4kpN1/8/4p1PK/1b2P3/5P2/8/8 b - - 60 109");
@@ -538,7 +540,7 @@ public class RegressionTest : BaseTest
     [TestCase("8/4k3/8/7P/5PP1/8/8/6K1 w - - 1 82", 34)]
     [TestCase("8/3K1R1p/6pP/8/3k4/8/8/8 b - - 6 65", 30)]
     [TestCase("7r/7P/5P2/6PK/3k4/8/6r1/8 w - - 1 81", 35)]
-    [TestCase("8/2p5/8/8/1bb5/8/3kpK2/7R b - - 3 83", 35)]
+    [TestCase("8/2p5/8/8/1bb5/8/3kpK2/7R b - - 3 83", 40)]
     [TestCase("8/8/8/5PN1/6Kp/3k3P/8/8 b - - 0 74", 30)]
     [TestCase("8/2k5/7p/1BK5/8/P7/7P/8 b - - 0 56", 30)]
     [TestCase("5R2/6K1/8/2k5/5P2/8/8/8 b - - 0 77", 30)]

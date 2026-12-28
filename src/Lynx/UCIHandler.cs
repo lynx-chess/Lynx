@@ -5,6 +5,10 @@ using Lynx.UCI.Commands.GUI;
 using Microsoft.Extensions.Configuration;
 using NLog;
 using System.Diagnostics.CodeAnalysis;
+using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
+using System.Runtime.Intrinsics;
+using System.Runtime.Intrinsics.Arm;
 using System.Runtime.Intrinsics.X86;
 using System.Text;
 using System.Text.Json;
@@ -348,6 +352,14 @@ public sealed class UCIHandler
         _engineToUci.Writer.Complete();
     }
 
+    public void HandleEndOfInput()
+    {
+        _searcher.WaitForSearchesAtEndOfInput();
+
+        _searcher.Quit();
+        _engineToUci.Writer.TryComplete();
+    }
+
     private void HandlePerft(string rawCommand)
     {
         var items = rawCommand.Split(' ', StringSplitOptions.RemoveEmptyEntries);
@@ -405,6 +417,27 @@ public sealed class UCIHandler
     {
         try
         {
+            await _engineToUci.Writer.WriteAsync("Runtime:");
+            string[] runtime =
+            [
+                $"RID = {RuntimeInformation.RuntimeIdentifier}",
+                $"OS = {RuntimeInformation.OSDescription}",
+                $"Architecture = {RuntimeInformation.ProcessArchitecture}",
+                $"Framework = {RuntimeInformation.FrameworkDescription}",
+                $"JIT = {RuntimeFeature.IsDynamicCodeCompiled}",
+#if LYNX_MONO
+                "Runtime = Mono (no tiered compilation, PGO or hardware intrinsics on this architecture)",
+                $"MONO_ENV_OPTIONS = {Environment.GetEnvironmentVariable("MONO_ENV_OPTIONS")}",
+                $"JIT optimizations set by Lynx = {MonoJitOptions.Status}",
+                $"MONO_THREADS_SUSPEND = {Environment.GetEnvironmentVariable("MONO_THREADS_SUSPEND")}",
+#endif
+            ];
+
+            foreach (var item in runtime)
+            {
+                await _engineToUci.Writer.WriteAsync($"\t- {item}");
+            }
+
             await _engineToUci.Writer.WriteAsync("CPU flags:");
             string[] intrinsics =
             [
@@ -412,11 +445,23 @@ public sealed class UCIHandler
                 $"SSE4.2 = {Sse42.IsSupported}",
                 $"AVX2 = {Avx2.IsSupported}",
                 $"Avx512BW = {Avx512BW.IsSupported}",
+                $"AdvSimd = {AdvSimd.IsSupported}",
+                $"Crc32 = {Crc32.IsSupported}",
+                $"Rdm = {Rdm.IsSupported}",
+                $"Dp = {Dp.IsSupported}",
+#pragma warning disable SYSLIB5003 // Type is for evaluation purposes only and is subject to change or removal in future updates. Suppress this diagnostic to proceed.
+                $"Sve = {Sve.IsSupported}",
+#pragma warning restore SYSLIB5003
             ];
 
             foreach (var instructionSet in intrinsics)
             {
                 await _engineToUci.Writer.WriteAsync($"\t- {instructionSet}");
+            }
+
+            if (!RuntimeFeature.IsDynamicCodeCompiled)
+            {
+                await _engineToUci.Writer.WriteAsync("NativeAOT build: CPU flags are the ones the binary was compiled for, not necessarily all the ones the CPU supports");
             }
 
             if (Sse.IsSupported)
@@ -434,12 +479,34 @@ public sealed class UCIHandler
                 await _engineToUci.Writer.WriteAsync("BMI2 supported, ParallelBitExtract (PEXT) will be used for slider pieces move generation");
             }
 
+            if (Vector128.IsHardwareAccelerated)
+            {
+                await _engineToUci.Writer.WriteAsync("Vector128 hardware accelerated, it will be used for move ordering");
+            }
+
             await _engineToUci.Writer.WriteAsync("Garbage Collector (GC) settings:");
 
             foreach (var pair in GC.GetConfigurationVariables())
             {
                 await _engineToUci.Writer.WriteAsync($"\t- {pair.Key} = {pair.Value}");
             }
+
+#if LYNX_MONO
+            // Mono's GC.GetConfigurationVariables() always returns an empty dictionary, and SGen ignores the runtimeconfig GC settings
+            string[] gc =
+            [
+                "GC = Mono SGen",
+                $"MONO_GC_PARAMS = {Environment.GetEnvironmentVariable("MONO_GC_PARAMS")}",
+                $"IsServerGC = {System.Runtime.GCSettings.IsServerGC}",
+                $"LatencyMode = {System.Runtime.GCSettings.LatencyMode}",
+                $"TotalAvailableMemoryBytes = {GC.GetGCMemoryInfo().TotalAvailableMemoryBytes}",
+            ];
+
+            foreach (var item in gc)
+            {
+                await _engineToUci.Writer.WriteAsync($"\t- {item}");
+            }
+#endif
         }
         catch (Exception e)
         {
@@ -582,6 +649,10 @@ public sealed class UCIHandler
         "Trimming",
         "IL2026",       // Members annotated with 'RequiresUnreferencedCodeAttribute' require dynamic access otherwise can break functionality when trimming application code
         Justification = "Trimming doesn't make this fail, but it's development feature anyway")]
+    [UnconditionalSuppressMessage(
+        "AOT",
+        "IL3050",       // Members annotated with 'RequiresDynamicCodeAttribute' require dynamic access otherwise can break functionality when AOT compiling
+        Justification = "ViriformatFilter only has scalar properties, which the reflection binder handles without dynamic code. Development feature anyway")]
     private void HandleVFtoEPD(string rawCommand)
     {
         var items = rawCommand.Split(' ', StringSplitOptions.RemoveEmptyEntries);
@@ -603,9 +674,9 @@ public sealed class UCIHandler
 
             filter = new ViriformatFilter();
 
-#pragma warning disable IL2026 // Members annotated with 'RequiresUnreferencedCodeAttribute' require dynamic access otherwise can break functionality when trimming application code
+#pragma warning disable IL2026, IL3050 // Members annotated with 'RequiresUnreferencedCodeAttribute' require dynamic access otherwise can break functionality when trimming application code/AOT compiling
             config.Bind(filter);
-#pragma warning restore IL2026
+#pragma warning restore IL2026, IL3050
         }
 
         ViriformatLoader.LoadFile(path, filter);

@@ -153,7 +153,7 @@ public class MultiPVTest : BaseTest
         Configuration.EngineSettings.MultiPV = 3;
 
         var channel = Channel.CreateUnbounded<object>();
-        var engine = new Engine(channel.Writer);
+        var engine = GetEngine(channel.Writer);
         engine.SetGame(new Game(Constants.InitialPositionFEN));
 
         var searchResult = engine.BestMove(new GoCommand("go depth 5"));

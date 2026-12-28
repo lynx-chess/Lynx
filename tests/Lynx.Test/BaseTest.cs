@@ -1,5 +1,7 @@
 ﻿using Lynx.Model;
 using Moq;
+using NUnit.Framework;
+using System.Collections.Concurrent;
 using System.Threading.Channels;
 
 namespace Lynx.Test;
@@ -8,9 +10,23 @@ public abstract class BaseTest
 {
     protected const int DefaultSearchDepth = 10;
 
+    private static readonly ConcurrentDictionary<string, ConcurrentBag<TranspositionTable>> _transpositionTables = new();
+
     protected BaseTest()
     {
         Configuration.EngineSettings.TranspositionTableSize = 32;
+    }
+
+    [TearDown]
+    public void ReleaseTranspositionTables()
+    {
+        if (_transpositionTables.TryRemove(TestContext.CurrentContext.Test.ID, out var transpositionTables))
+        {
+            foreach (var tt in transpositionTables)
+            {
+                tt.Release();
+            }
+        }
     }
 
     protected static SearchResult TestBestMove(string fen, string[]? allowedUCIMoveString, string[]? excludedUCIMoveString, int depth = DefaultSearchDepth)
@@ -59,7 +75,17 @@ public abstract class BaseTest
             .Setup(m => m.WriteAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()))
             .Returns(ValueTask.CompletedTask);
 
-        return new Engine(mock.Object);
+        return GetEngine(mock.Object);
+    }
+
+    protected static Engine GetEngine(ChannelWriter<object> engineWriter)
+    {
+        var tt = new TranspositionTable();
+        _transpositionTables.GetOrAdd(TestContext.CurrentContext.Test.ID, _ => []).Add(tt);
+
+        tt.Clear();
+
+        return new Engine(0, engineWriter, in tt);
     }
 
     protected static Engine GetEngine(in TranspositionTable tt)

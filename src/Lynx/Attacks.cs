@@ -77,7 +77,7 @@ public static unsafe class Attacks
             _rookPEXTEntries = null;
         }
 
-        _raysBetween = AllocatePinnedArray(64 * 64, out Bitboard[] raysBetween);
+        _raysBetween = AllocatePinnedArray(64 * 64, out Span<Bitboard> raysBetween);
 
         for (int square1 = 0; square1 < 64; ++square1)
         {
@@ -215,8 +215,8 @@ public static unsafe class Attacks
     /// </summary>
     private static PEXTEntry* InitializeBishopAndRookPEXTAttacks()
     {
-        var attacksPointer = AllocatePinnedArray(5248 + 102400, out Bitboard[] attacks);
-        var entriesPointer = AllocatePinnedArray(128, out PEXTEntry[] entries);
+        var attacksPointer = AllocatePinnedArray(5248 + 102400, out Span<Bitboard> attacks);
+        var entriesPointer = AllocatePinnedArray(128, out Span<PEXTEntry> entries);
 
         var bishopOccupancyMasks = AttackGenerator.InitializeBishopOccupancy();
         var rookOccupancyMasks = AttackGenerator.InitializeRookOccupancy();
@@ -234,7 +234,7 @@ public static unsafe class Attacks
             for (ulong i = 0; i < patterns; i++)
             {
                 ulong occupation = Bmi2.X64.ParallelBitDeposit(i, bishopMask);
-                attacks[index++] = MagicNumbersBishopAttacks(square, occupation);
+                attacks[(int)index++] = MagicNumbersBishopAttacks(square, occupation);
             }
         }
 
@@ -249,7 +249,7 @@ public static unsafe class Attacks
             for (ulong i = 0; i < patterns; i++)
             {
                 ulong occupation = Bmi2.X64.ParallelBitDeposit(i, rookMask);
-                attacks[index++] = MagicNumbersRookAttacks(square, occupation);
+                attacks[(int)index++] = MagicNumbersRookAttacks(square, occupation);
             }
         }
 

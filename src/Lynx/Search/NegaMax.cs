@@ -20,6 +20,7 @@ public sealed partial class Engine
     /// Best score Side's to move's opponent can achieve, assuming best play by Side to move.
     /// </param>
     [SkipLocalsInit]
+    [MethodImpl(MethodImplOptions.NoInlining)]
     private unsafe int NegaMax(CancellationToken cancellationToken, int depth, int ply, int alpha, int beta, bool cutnode,
         bool parentWasNullMove = false, bool isVerifyingSE = false)
     {
@@ -72,6 +73,25 @@ public sealed partial class Engine
 
         if (!isRoot)
         {
+            // 🔍 Upcoming repetition detection using Cuckoo
+            // If there is a move that draws by repetition, the draw score is a lower bound of the score
+            if (alpha < EvaluationConstants.DrawScore && Game.HasUpcomingRepetition())
+            {
+                alpha = EvaluationConstants.DrawScore;
+                if (alpha >= beta)
+                {
+                    if (!position.IsInCheck())
+                    {
+                        var actualStaticEval = position.StaticEvaluation(Game.HalfMovesWithoutCaptureOrPawnMove, _pawnEvalTable, ref evaluationContext).Score;
+                        actualStaticEval = CorrectStaticEvaluation(position, actualStaticEval);
+
+                        UpdateCorrectionHistory(position, alpha - actualStaticEval, depth);
+                    }
+
+                    return alpha;
+                }
+            }
+
             realttHit = _tt.ProbeHash(position, Game.HalfMovesWithoutCaptureOrPawnMove, ply, out ttEntry);
             var ttNodeType = ttEntry.NodeType;
 
@@ -313,7 +333,8 @@ public sealed partial class Engine
 
                 // 🔍 Null Move Pruning (NMP) - our position is so good that we can potentially afford giving our opponent a double move and still remain ahead of beta
                 if (depth >= Configuration.EngineSettings.NMP_MinDepth
-                    && staticEvalBetaDiff >= Configuration.EngineSettings.NMP_Margin
+                    && staticEvalBetaDiff >= 0
+                    && staticEvalBetaDiff >= Configuration.EngineSettings.NMP_Margin_Constant - (Configuration.EngineSettings.NMP_Margin_Linear * depth)
                     && !parentWasNullMove
                     && phase > 2   // Zugzwang risk reduction: pieces other than pawn presents
                     && (ttNodeType != NodeType.Alpha || ttScore >= beta))   // TT suggests NMP will fail: entry must not be a fail-low entry with a score below beta - Stormphrax and Ethereal
@@ -362,7 +383,9 @@ public sealed partial class Engine
 
         var ttBestMove = ttEntry.BestMove;
 
-        var oppositeSideAttacks = evaluationContext.AttacksBySide[Utils.OppositeSide((int)position.Side)];
+        var oppositeSide = Utils.OppositeSide((int)position.Side);
+        var oppositeSideAttacks = evaluationContext.AttacksBySide[oppositeSide];
+        var oppositeSideAttacksByPiece = evaluationContext.Attacks + Utils.PieceOffset(oppositeSide);
 
         var nodeType = NodeType.Alpha;
         int bestScore = EvaluationConstants.MinEval;
@@ -373,12 +396,12 @@ public sealed partial class Engine
         ref var visitedMovesRef = ref MemoryMarshal.GetReference(visitedMoves);
         int visitedMovesCounter = 0;
 
-        Span<Move> moves = stackalloc Move[Constants.MaxNumberOfPseudolegalMovesInAPosition];
-        Span<int> moveScores = stackalloc int[Constants.MaxNumberOfPseudolegalMovesInAPosition];
+        Move* moves = stackalloc Move[Constants.MaxNumberOfPseudolegalMovesInAPosition];
+        int* moveScores = stackalloc int[Constants.MaxNumberOfPseudolegalMovesInAPosition];
 
-        var movePicker = new MovePicker(this, position, ttBestMove, oppositeSideAttacks, ply, moves, moveScores, isInCheck: isInCheck, capturesOnly: false);
+        var movePicker = new MovePicker(position, ttBestMove, oppositeSideAttacks, oppositeSideAttacksByPiece, ply, moves, moveScores, Constants.MaxNumberOfPseudolegalMovesInAPosition, isInCheck: isInCheck, capturesOnly: false);
 
-        while (movePicker.TryGetNext(out var move, out var moveScore))
+        while (movePicker.TryGetNext(this, position, out var move, out var moveScore))
         {
             var isBestMove = (ShortMove)move == ttBestMove;
             if (isVerifyingSE && isBestMove)
@@ -471,6 +494,12 @@ public sealed partial class Engine
                 }
             }
 
+            var nextHalfMovesCounter = (isCapture || piece == (int)Piece.P || piece == (int)Piece.p)
+                ? 0
+                : Game.HalfMovesWithoutCaptureOrPawnMove + 1;
+
+            _tt.PrefetchTTEntry(position.NextUniqueIdentifier(move), nextHalfMovesCounter);
+
             var gameState = position.MakeMove(move);
 
             if (!position.WasProduceByAValidMove())
@@ -479,11 +508,7 @@ public sealed partial class Engine
                 continue;
             }
 
-            var nextHalfMovesCounter = (isCapture || piece == (int)Piece.P || piece == (int)Piece.p)
-                ? 0
-                : Game.HalfMovesWithoutCaptureOrPawnMove + 1;
-
-            _tt.PrefetchTTEntry(position, nextHalfMovesCounter);
+            PrefetchPawnEvalEntry(position);
 
             int singularDepthExtensions = 0;
 
@@ -498,7 +523,9 @@ public sealed partial class Engine
                 && ttEntry.Depth + Configuration.EngineSettings.SE_TTDepthOffset >= depth
                 && Math.Abs(ttEntry.Score) < EvaluationConstants.PositiveCheckmateDetectionLimit
                 && ttEntry.NodeType != NodeType.Alpha
-                && ply < 3 * depth)     // Preventing search explosions
+                && ply < 3 * depth      // Preventing search explosions
+                                        // Guarding against TT score values close to checkmate scores (caused by aspiration windows limits), which can cause false mate reporting (very high/low mate values)
+                && ttEntry.Score > EvaluationConstants.NegativeCheckmateDetectionLimit + Configuration.EngineSettings.SE_TTScore_Margin)
             {
                 position.UnmakeMove(move, gameState);
 
@@ -511,13 +538,7 @@ public sealed partial class Engine
                     singularBeta -= Configuration.EngineSettings.SE_NoPV;
                 }
 
-                singularBeta = Math.Max(EvaluationConstants.NegativeCheckmateDetectionLimit, singularBeta);
-
-                // Guarding against TT score values close to checkmate scores (caused by aspiration windows limits), which can cause false mate reporting (very high/low mate values)
-                if (singularBeta <= EvaluationConstants.NegativeCheckmateDetectionLimit)
-                {
-                    singularBeta = EvaluationConstants.MinEval;
-                }
+                Debug.Assert(singularBeta > EvaluationConstants.NegativeCheckmateDetectionLimit);
 
                 var singularScore = NegaMax(cancellationToken, verificationDepth, ply, singularBeta - 1, singularBeta, cutnode, isVerifyingSE: true);
 
@@ -576,19 +597,11 @@ public sealed partial class Engine
             Game.AddToPositionHashHistory(position.UniqueIdentifier);
             stack.Move = move;
 
-            [MethodImpl(MethodImplOptions.AggressiveInlining)]
-            void RevertMove()
-            {
-                Game.HalfMovesWithoutCaptureOrPawnMove = oldHalfMovesWithoutCaptureOrPawnMove;
-                Game.RemoveFromPositionHashHistory();
-                position.UnmakeMove(move, gameState);
-            }
-
             int score = 0;
 
             if (canBeRepetition && (Game.IsThreefoldRepetition(ply) || Game.Is50MovesRepetition()))
             {
-                score = 0;
+                score = EvaluationConstants.DrawScore;
 
                 // We don't need to evaluate further down to know it's a draw.
                 // Since we won't be evaluating further down, we need to clear the PV table because those moves there
@@ -734,7 +747,10 @@ public sealed partial class Engine
             }
 
             // After making a move
-            RevertMove();
+            Game.HalfMovesWithoutCaptureOrPawnMove = oldHalfMovesWithoutCaptureOrPawnMove;
+            Game.RemoveFromPositionHashHistory();
+            position.UnmakeMove(move, gameState);
+
             if (isRoot)
             {
                 var nodesSpentInThisMove = _nodes - previousNodes;
@@ -844,6 +860,7 @@ public sealed partial class Engine
     /// Defaults to the works possible score for Black, Int.MaxValue
     /// </param>
     [SkipLocalsInit]
+    [MethodImpl(MethodImplOptions.NoInlining)]
     public unsafe int QuiescenceSearch(CancellationToken cancellationToken, int ply, int alpha, int beta, bool pvNode)
     {
         var position = Game.CurrentPosition;
@@ -937,21 +954,25 @@ public sealed partial class Engine
             }
         }
 
-        var oppositeSideAttacks = evaluationContext.AttacksBySide[Utils.OppositeSide((int)position.Side)];
+        var oppositeSide = Utils.OppositeSide((int)position.Side);
+        var oppositeSideAttacks = evaluationContext.AttacksBySide[oppositeSide];
         if (isInCheck && oppositeSideAttacks == 0)
         {
-            // Needed for quiet evasions generation
-            oppositeSideAttacks = position.OppositeSideAttacks();
+            // Needed for quiet evasions generation and ordering
+            oppositeSideAttacks = position.OppositeSideAttacks(ref evaluationContext);
         }
+
+        // They may not be populated when not in check, but they're only used to order quiet moves
+        var oppositeSideAttacksByPiece = evaluationContext.Attacks + Utils.PieceOffset(oppositeSide);
 
         var poolSize = isInCheck
             ? Constants.MaxNumberOfPseudolegalMovesInAPosition
             : Constants.MaxNumberOfPseudolegalNoisyMovesInAPosition;
 
-        Span<Move> moves = stackalloc Move[poolSize];
-        Span<int> moveScores = stackalloc int[poolSize];
+        Move* moves = stackalloc Move[poolSize];
+        int* moveScores = stackalloc int[poolSize];
 
-        var movePicker = new MovePicker(this, position, ttBestMove, oppositeSideAttacks, ply, moves, moveScores, isInCheck: isInCheck, capturesOnly: !isInCheck);
+        var movePicker = new MovePicker(position, ttBestMove, oppositeSideAttacks, oppositeSideAttacksByPiece, ply, moves, moveScores, poolSize, isInCheck: isInCheck, capturesOnly: !isInCheck);
 
         var nodeType = NodeType.Alpha;
         Move? bestMove = null;
@@ -963,13 +984,24 @@ public sealed partial class Engine
         ref var visitedMovesRef = ref MemoryMarshal.GetReference(visitedMoves);
         int visitedMovesCounter = 0;
 
-        while (movePicker.TryGetNext(out var move, out var moveScore))
+        while (movePicker.TryGetNext(this, position, out var move, out var moveScore))
         {
             // 🔍 QSearch move count pruning: when not in check, only the first moves are searched
             // This helps dealing with some search explosions
             if (!isInCheck && visitedMovesCounter >= Configuration.EngineSettings.QS_MaxMovesNotInCheck)
             {
                 break;
+            }
+
+            // 🔍 QSearch SEE pruning: pruning bad captures (not when in check, where they could be the only way out)
+            if (!isInCheck && moveScore < EvaluationConstants.PromotionMoveScoreValue && moveScore >= 0)
+            {
+                if (!isAnyMoveValid && MoveGenerator.IsValidMove(position, move))
+                {
+                    isAnyMoveValid = true;
+                }
+
+                continue;
             }
 
             var gameState = position.MakeMove(move);
@@ -980,13 +1012,6 @@ public sealed partial class Engine
             }
 
             isAnyMoveValid = true;
-
-            // 🔍 QSearch SEE pruning: pruning bad captures (not when in check, where they could be the only way out)
-            if (!isInCheck && moveScore < EvaluationConstants.PromotionMoveScoreValue && moveScore >= EvaluationConstants.BadCaptureMoveBaseScoreValue)
-            {
-                position.UnmakeMove(move, gameState);
-                continue;
-            }
 
             ++_nodes;
             Unsafe.Add(ref visitedMovesRef, visitedMovesCounter) = move;
@@ -1005,6 +1030,7 @@ public sealed partial class Engine
             int score = -QuiescenceSearch(cancellationToken, ply + 1, -beta, -alpha, pvNode);
 #pragma warning restore S2234 // Arguments should be passed in the same order as the method parameters
 
+            // After making a move
             Game.HalfMovesWithoutCaptureOrPawnMove = oldHalfMovesWithoutCaptureOrPawnMove;
             Game.RemoveFromPositionHashHistory();
             position.UnmakeMove(move, gameState);
