@@ -60,15 +60,15 @@ internal unsafe ref struct MovePicker
     internal readonly Stage Stage => _stage;
 
     /// <summary>
-    /// Quiet moves don't use <see cref="LesserAttackers"/> for ordering.
-    /// To be used when opposite side attacks aren't guaranteed to be available
+    /// Opposite side attacks are needed to generate and order quiet moves, so they aren't required to be populated when <paramref name="capturesOnly"/> is true
     /// </summary>
-    public MovePicker(Position position, ShortMove ttMove, Bitboard oppositeSideAttacks, int ply, Move* moves, int* moveScores, int bufferLength, bool isInCheck, bool capturesOnly)
+    public MovePicker(Position position, ShortMove ttMove, Bitboard oppositeSideAttacks, Bitboard* oppositeSideAttacksByPiece, int ply, Move* moves, int* moveScores, int bufferLength, bool isInCheck, bool capturesOnly)
     {
         Debug.Assert(!(capturesOnly && isInCheck));
 
         _ttMove = ttMove;
         _oppositeSideAttacks = oppositeSideAttacks;
+        _oppositeSideAttacksByPiece = oppositeSideAttacksByPiece;
         _ply = ply;
         _capturesOnly = capturesOnly;
         _stage = _capturesOnly ? Stage.GenerateNoisyMovesStage : Stage.TTMoveStage;
@@ -99,15 +99,6 @@ internal unsafe ref struct MovePicker
                 _evasionTargets = checkers | Attacks.RaysBetween(_oppositeSideKingSquare, _checkerSquare);
             }
         }
-    }
-
-    /// <summary>
-    /// Quiet moves use <see cref="LesserAttackers"/> for ordering
-    /// </summary>
-    public MovePicker(Position position, ShortMove ttMove, Bitboard oppositeSideAttacks, Bitboard* oppositeSideAttacksByPiece, int ply, Move* moves, int* moveScores, int bufferLength, bool isInCheck, bool capturesOnly)
-        : this(position, ttMove, oppositeSideAttacks, ply, moves, moveScores, bufferLength, isInCheck, capturesOnly)
-    {
-        _oppositeSideAttacksByPiece = oppositeSideAttacksByPiece;
     }
 
     public bool TryGetNext(Engine engine, Position position, out Move move, out int score)
@@ -283,9 +274,7 @@ internal unsafe ref struct MovePicker
                         var ply1ContinuationHistory = engine.ContinuationHistoryForPreviousMove(localPly - 1);
                         var ply2ContinuationHistory = engine.ContinuationHistoryForPreviousMove(localPly - 2);
 
-                        LesserAttackers lesserAttackers = _oppositeSideAttacksByPiece is null
-                            ? default
-                            : new LesserAttackers(_oppositeSideAttacksByPiece);
+                        var lesserAttackers = new LesserAttackers(_oppositeSideAttacksByPiece);
 
                         for (int i = 0; i < localCount; ++i)
                         {
