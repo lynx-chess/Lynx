@@ -24,7 +24,7 @@ internal sealed class SPSAAttribute<T> : Attribute
     /// <summary>
     /// As in step (c_end) = (max - min) / <see cref="RangeToStepDivisor"/>
     /// </summary>
-    private const double RangeToStepDivisor = 20;
+    private const double RangeToStepDivisor = 10;
 
     private const double IntMinStep = 0.5;
 
