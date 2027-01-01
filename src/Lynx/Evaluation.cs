@@ -898,7 +898,7 @@ public unsafe partial class Position
             danger += KingDangerNoQueen;
         }
 
-        return Utils.Pack((short)AdjustKingDanger(danger), 0);
+        return Utils.Pack((short)AdjustKingDanger(Utils.UnpackMG(danger)), (short)AdjustKingDanger(Utils.UnpackEG(danger)));
     }
 
     /// <summary>
@@ -908,7 +908,7 @@ public unsafe partial class Position
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     internal static int AdjustKingDanger(int danger)
     {
-        // The middlegame part of the packed score is a short
+        // Both parts of the packed score are shorts
         danger = Math.Min(danger, MaxKingDanger);
 
         return (danger * (128 + Math.Max(danger, 0))) >> 10;
